@@ -1,0 +1,62 @@
+{
+  "type": "evolution_chain",
+  "title": "synchronized 四代演进收口至轻量锁与外置表",
+  "subtitle": "从偏向锁与栈上位移头到每线程 LockStack、单链表 ObjectMonitor 与 C2 直查外置表",
+  "badge": "演进链",
+  "width": 1240,
+  "cols": 4,
+  "steps": [
+    {
+      "era": "JDK 6–14 经典期",
+      "title": "偏向锁 + 旧栈锁 + 双队列",
+      "problem": "无竞争 CAS 昂贵，对象头需复用承载线程 ID 与栈指针",
+      "breakthrough": "BiasedLocking 免去单线程 CAS；ObjectMonitor 拆分 _cxq 与 _EntryList",
+      "new_pain": "RevokeBias 触发全局 STW；位移头覆写 markWord 阻塞 8 B 紧凑头",
+      "tone": "slate"
+    },
+    {
+      "era": "JDK 15–18 止血期",
+      "title": "偏向锁退役 + 异步通缩",
+      "problem": "高并发线程池下偏向撤销得不偿失，STW 批量通缩拖长停顿",
+      "breakthrough": "JEP 374 默认禁偏向锁并于 JDK 18 删除；MonitorDeflationThread 移出 STW",
+      "new_pain": "JDK 17 阈值上限不降致千万级监视器滞留，催生 60 秒保底通缩",
+      "tone": "amber"
+    },
+    {
+      "era": "JDK 21–25 重构期",
+      "title": "LockStack + JEP 491 + 单队列",
+      "problem": "栈锁仍覆写 markWord，虚拟线程持锁阻塞钉死载体线程",
+      "breakthrough": "每线程 8 槽 LockStack 不位移对象头；JEP 491 解绑载体；合并单 _entry_list",
+      "new_pain": "仍并存 LockingMode 多套路径，外置表未命中缓存需落回慢路径",
+      "tone": "blue"
+    },
+    {
+      "era": "JDK 26–27 收口期",
+      "title": "移除旧锁 + 默认外置表",
+      "problem": "Compact Object Headers 8 B 头无空位存放 64 位 ObjectMonitor 指针",
+      "breakthrough": "删除 LockingMode 与旧栈锁；开放寻址 ObjectMonitorTable 默认开启且 C2 直查",
+      "new_pain": "旧 13 轮自旋在 Philosophers 退化 30%，JDK 27 校准 FastLockingSpins 为 8",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "JDK 27 唯一默认路径",
+      "detail": "LockStack(8 槽) + OMCache(2 槽) + ObjectMonitorTable(12.5% 负载) + 8 B 紧凑头",
+      "tone": "green"
+    },
+    {
+      "title": "诊断回退开关",
+      "detail": "仅关闭 -XX:-UseCompactObjectHeaders 时方可设 -XX:-UseObjectMonitorTable",
+      "tone": "amber"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "来源核对",
+      "text": "OpenJDK 27 globals.hpp / synchronizer.cpp / objectMonitorTable.cpp；JEP 374、450、491、534；PR #10907、#13474、#23421、#27041、#29383、#30988。",
+      "tone": "blue"
+    }
+  ],
+  "note": "来源：OpenJDK 27 (jdk-27.0.1.1-ga) 源码树与对应 JEP / PR 演进脉络。"
+}

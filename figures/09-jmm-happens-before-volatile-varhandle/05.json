@@ -1,0 +1,29 @@
+{
+  "type": "spacetime",
+  "title": "栈顶减六十四字节锁加零指令如何解耦伪依赖并省三字节",
+  "subtitle": "对比 OpenJDK 27 Assembler::membar (-64(%rsp)) 与历史 [rsp+0] 及 mfence 的微架构代价",
+  "badge": "微架构对比",
+  "width": 1140,
+  "lane_height": 100,
+  "nodes": [
+    {"id": "jit", "label": "C2 CodeGen", "role": "StoreLoad 发射点", "tone": "blue", "icon": "bolt"},
+    {"id": "mf", "label": "mfence (3 B)", "role": "串行化非普通内存", "tone": "red", "icon": "clock"},
+    {"id": "sp0", "label": "lock addl [rsp]", "role": "撞击当前栈顶槽", "tone": "amber", "icon": "crash"},
+    {"id": "sp64", "label": "lock addl -64(%rsp)", "role": "退回整条 L1 缓存行", "tone": "green", "icon": "crown"}
+  ],
+  "events": [
+    {"node": "mf", "t": 2.4, "t2": 6.4, "kind": "gc_pause", "label": "串行化 WC/IO 与异常 ~20.0 ns", "pos": "above", "tone": "red"},
+    {"node": "sp0", "t": 5.0, "t2": 8.0, "kind": "gc_pause", "label": "撞击栈顶读写假依赖", "pos": "above", "tone": "amber"},
+    {"node": "sp64", "t": 7.6, "kind": "dot", "label": "仅排空 Store Buffer ~7.0 ns", "tone": "green"},
+    {"node": "sp64", "t": 9.3, "kind": "dot", "label": "disp8 占 6 B，省 3 B", "tone": "teal"}
+  ],
+  "messages": [
+    {"from": "jit", "to": "mf", "t1": 0.6, "t2": 2.0, "label": "旧方案: 5M ops 占 10.0% CPU", "tone": "red", "dashed": true},
+    {"from": "jit", "to": "sp0", "t1": 3.4, "t2": 4.7, "label": "旧注释 [rsp+0]: 堵当前帧栈顶", "tone": "amber", "dashed": true},
+    {"from": "jit", "to": "sp64", "t1": 5.8, "t2": 7.2, "label": "offset = max(-L1_line, -128) = -64", "mono": true, "tone": "green"}
+  ],
+  "callouts": [
+    {"node": "sp64", "t": 4.0, "text": "单线程 5M 次/秒写发布：lock addl -64(%rsp) 仅占 3.5% CPU，比 mfence 快 2.86 倍。", "side": "bottom", "tone": "green"}
+  ],
+  "note": "源码见 assembler_x86.cpp:208-242 与 JDK-8050147；周期与指令长度核对自 calc/09.py。"
+}

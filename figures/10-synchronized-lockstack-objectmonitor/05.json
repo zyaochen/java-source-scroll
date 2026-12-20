@@ -1,0 +1,34 @@
+{
+  "type": "spacetime",
+  "title": "线程从 LockStack 匿名膨胀到竞争入队与唤醒的时序",
+  "subtitle": "竞争线程不挂起原持锁者即可插表膨胀，原持锁者退出时再认领 _owner 并以竞争式交接唤醒尾部",
+  "badge": "时序",
+  "width": 1240,
+  "lane_height": 95,
+  "nodes": [
+    {"id": "t1", "label": "T1 原持锁线程", "role": "LockStack 持有者", "tone": "blue"},
+    {"id": "hdr", "label": "对象头 + OMT 表", "role": "markWord & Table", "tone": "teal"},
+    {"id": "om", "label": "ObjectMonitor", "role": "_owner & _entry_list", "tone": "purple"},
+    {"id": "t2", "label": "T2 竞争线程", "role": "先自旋后膨胀入队", "tone": "amber"}
+  ],
+  "messages": [
+    {"from": "t1", "to": "hdr", "t1": 0.6, "t2": 1.0, "label": "1. CAS 01->00 入 LockStack", "tone": "blue"},
+    {"from": "t2", "to": "hdr", "t1": 1.4, "t2": 2.1, "label": "2. fast_lock_spin_enter (<=8 轮)", "tone": "amber", "dashed": true},
+    {"from": "t2", "to": "hdr", "t1": 2.5, "t2": 3.0, "label": "3. FastHashCode + 插入 OM(ANON)", "tone": "amber"},
+    {"from": "t2", "to": "hdr", "t1": 3.2, "t2": 3.7, "label": "4. CAS 00->10 置监视器位", "tone": "amber"},
+    {"from": "t2", "to": "om", "t1": 4.0, "t2": 4.6, "label": "5. try_spin 失败后 CAS 入 _entry_list", "tone": "red"},
+    {"from": "t1", "to": "hdr", "t1": 5.2, "t2": 5.6, "label": "6. fast_unlock CAS 00->01 失败落慢路", "tone": "blue"},
+    {"from": "t1", "to": "om", "t1": 6.0, "t2": 6.6, "label": "7. 认领 ANON->T1 并出栈转移重入数", "tone": "purple"},
+    {"from": "t1", "to": "om", "t1": 7.0, "t2": 7.5, "label": "8. exit_epilog: 设 _succ=T2 清 _owner", "tone": "green"},
+    {"from": "om", "to": "t2", "t1": 7.7, "t2": 8.3, "label": "9. unpark(T2) 醒后竞争 CAS _owner", "tone": "green"}
+  ],
+  "events": [
+    {"node": "t2", "t": 4.8, "t2": 7.7, "label": "ParkEvent.park() 阻塞", "tone": "red", "kind": "gc_pause"},
+    {"node": "t2", "t": 8.6, "label": "CAS 抢锁并摘链", "tone": "green", "kind": "commit"}
+  ],
+  "callouts": [
+    {"node": "t2", "t": 1.7, "text": "247 次 SpinPause 约 10 us，不挂起 T1", "side": "bottom", "tone": "amber"},
+    {"node": "t1", "t": 7.3, "text": "竞争式交接：不直授锁权，新来线程可插队", "side": "top", "tone": "green"}
+  ],
+  "note": "来源：OpenJDK 27 synchronizer.cpp:1789-2281、objectMonitor.cpp:948-1637 与 c2_MacroAssembler_x86.cpp。"
+}

@@ -1,0 +1,61 @@
+{
+  "type": "log_tape",
+  "title": "六十四位控制字借位缺陷与补偿上限决定调度生死",
+  "subtitle": "ForkJoinPool ctl 四段 16 位位域、JDK-8351933 TC 递减踩坏 RC 复现及 tryCompensate 四阶决策",
+  "badge": "ctl 与补偿",
+  "width": 1240,
+  "panels": [
+    {
+      "label": "(a) ctl 位域布局与 JDK-8351933 借位复现：初始 0x0004_0000_0001_0003（RC=4, TC=0）执行减 TC_UNIT",
+      "replicas": [
+        {
+          "label": "旧掩码 UMASK",
+          "role": "RC 被踩成 3",
+          "icon": "crash",
+          "tone": "red",
+          "commit_idx": 1,
+          "entries": [
+            {"idx": 1, "term": 63, "cmd": "RC=3 (0x0003 损坏)", "state": "conflict"},
+            {"idx": 2, "term": 47, "cmd": "TC=-1 (0xffff 借位)", "state": "conflict"},
+            {"idx": 3, "term": 31, "cmd": "SS=0x0000 栈版本", "state": "ghost"},
+            {"idx": 4, "term": 15, "cmd": "ID=0x0000 栈顶槽", "state": "ghost"}
+          ]
+        },
+        {
+          "label": "修复掩码隔离",
+          "role": "RC 保持 4",
+          "icon": "crown",
+          "tone": "green",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 63, "cmd": "RC=4 (0x0004 完好)", "state": "committed"},
+            {"idx": 2, "term": 47, "cmd": "TC=-1 (0xffff 隔离)", "state": "committed"},
+            {"idx": 3, "term": 31, "cmd": "SS=0x0000 栈版本", "state": "committed"},
+            {"idx": 4, "term": 15, "cmd": "ID=0x0000 栈顶槽", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "JDK 9 起 UMASK & (c - TC_UNIT) 跨界借位扣减 RC；PR #24034 改用 (c & RC_MASK) | ((c - TC_UNIT) & TC_MASK)"
+    },
+    {
+      "label": "(b) tryCompensate() 四阶路径（16 核 commonPool：p=15，DEFAULT_COMMON_MAX_SPARES=256，上限 271 线程）",
+      "replicas": [
+        {
+          "label": "补偿阶梯",
+          "role": "ManagedBlocker",
+          "icon": "bolt",
+          "tone": "blue",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "1. sp!=0 唤醒空闲栈顶", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "2. active>min 扣 RC", "state": "committed"},
+            {"idx": 3, "term": 3, "cmd": "3. total<271 建替补", "state": "committed"},
+            {"idx": 4, "term": 4, "cmd": "4. 达上限抛 RejectedEx", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "每新增替补线程按 -Xss1m 耗 1 MiB 栈，271 线程峰值 271 MiB；阻塞返回后 uncompensate() 以 getAndAddCtl(RC_UNIT) 归还"
+    }
+  ],
+  "note": "位域借位与上限复算见 calc/11.py，源码核对 ForkJoinPool.java:1061、1126-1133、2186-2233 与 PR #24034。"
+}

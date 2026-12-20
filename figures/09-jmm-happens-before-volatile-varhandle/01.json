@@ -1,0 +1,61 @@
+{
+  "type": "evolution_chain",
+  "title": "Java 内存模型四代演进：从粗放锁到精细访问模式",
+  "subtitle": "OpenJDK 27 基线下，并发同步已从历史 Unsafe 与粗放锁收敛到 VarHandle 与缓存行隔离",
+  "badge": "演进主线",
+  "cols": 2,
+  "steps": [
+    {
+      "era": "JDK 1.0–1.4",
+      "title": "早期松散模型与 DCL 失效",
+      "problem": "未规定 final 安全初始化与跨线程可见性偏序，双重检查锁定暴露半初始化对象",
+      "breakthrough": "依赖粗粒度 synchronized 串行化共享状态",
+      "new_pain": "高并发读路径被重量级监视器锁死，多核无法扩展",
+      "tone": "slate"
+    },
+    {
+      "era": "JDK 5 (JSR-133)",
+      "title": "Happens-Before 与 final 冻结",
+      "problem": "需要兼顾硬件重排优化与程序员可推理的并发契约",
+      "breakthrough": "确立同步顺序全序、happens-before 偏序与构造器 StoreStore 冻结屏障",
+      "new_pain": "volatile 只有强顺序一致性一档，缺少细粒度访问语义且无伪共享治理",
+      "tone": "amber"
+    },
+    {
+      "era": "JDK 8–9 (JEP 142 / 193)",
+      "title": "@Contended 与 VarHandle 四模式",
+      "problem": "多核伪共享吞吐崩溃，底层库被迫滥用非标准 sun.misc.Unsafe",
+      "breakthrough": "引入 128 B 缓存行填充注解与 Plain/Opaque/Release-Acquire/Volatile 四级模式",
+      "new_pain": "旧生态长期滞留 sun.misc.Unsafe，且迁移 ARM64 暴露缺失屏障隐患",
+      "tone": "blue"
+    },
+    {
+      "era": "JDK 23–27 (JEP 471 / 498)",
+      "title": "Unsafe 退场与 8 B 紧凑头对齐",
+      "problem": "79/87 个 Unsafe 内存方法危及平台安全，旧 12 B 对象头改变填充偏移",
+      "breakthrough": "JEP 471/498 推动全面迁往 VarHandle/FFM；COH 8 B 头令 Striped64$Cell 精确占 272 B",
+      "new_pain": "AArch64 弱序下死读消除与无结果 LSE 原子指令仍需编译器严格护栏",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "堆内精细并发路线",
+      "detail": "用 VarHandle 四模式替代 Unsafe 字段偏移，热计数器采用 Striped64/LongAdder 或类层次 56 B 填充",
+      "tone": "teal"
+    },
+    {
+      "title": "堆外零拷贝路线",
+      "detail": "以 FFM MemorySegment 配合 VarHandle 视图替代 sun.misc.Unsafe 堆外读写，规避 JEP 498 告警",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "源码锚点",
+      "text": "OpenJDK 27 (jdk-27.0.1.1-ga): orderAccess.hpp, barrierSetC2.cpp, fieldLayoutBuilder.cpp, VarHandle.java。",
+      "tone": "amber"
+    }
+  ],
+  "note": "数据与状态核对自 JLS SE 25 §17、JEP 142/193/471/498 及 OpenJDK 27 本地源码。"
+}

@@ -1,0 +1,54 @@
+{
+  "type": "evolution_chain",
+  "title": "同步原语从单一队列演进为版本戳乐观读与工作窃取",
+  "subtitle": "从 JDK 5 AQS 经典 CLH 队列到 OpenJDK 27 现代节点、64 位读写锁、版本戳与补偿调度",
+  "badge": "演进全景",
+  "width": 1240,
+  "cols": 3,
+  "steps": [
+    {
+      "era": "JDK 5–8 基石期",
+      "title": "AQS 队列 + StampedLock 初代",
+      "problem": "早期 synchronized 缺乏可中断、超时与多条件队列能力",
+      "breakthrough": "32 位 state CAS 加 CLH 队列统一锁与信号量；JDK 8 引入 64 位版本戳乐观读",
+      "new_pain": "旧 waitStatus 竞态复杂；JDK 8 不可中断读锁遇中断打满单核 100% CPU",
+      "tone": "slate"
+    },
+    {
+      "era": "JDK 14–25 重构期",
+      "title": "现代节点模型 + 64 位读写计数",
+      "problem": "旧 AQS 取消与 OOME 脆弱；虚拟线程并发突破 65535 读锁上限",
+      "breakthrough": "JDK-8229442 拆分三类节点与 3 位 status；JDK-8352971 将读写锁升至 64 位 AQLS",
+      "new_pain": "高并发短超时取消暴露 cleanQueue 空指针竞态；条件链跨代存活拖慢 GC",
+      "tone": "blue"
+    },
+    {
+      "era": "OpenJDK 27 现代期",
+      "title": "高韧性同步器 + 虚拟线程协同",
+      "problem": "百万虚拟线程与多核 ARM64 放大窃取争用与池饿死风险",
+      "breakthrough": "LockSupport 分流虚拟线程；ConditionNode 接 ManagedBlocker；JDK-8386085 修复活锁",
+      "new_pain": "commonPool 仍禁止混跑任意阻塞 I/O，须按计算/阻塞隔离执行池",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "共享数据保护路径",
+      "detail": "按互斥、可重入读写、99:1 读多写少分级选用 ReentrantLock / RRWL / StampedLock",
+      "tone": "teal"
+    },
+    {
+      "title": "并行调度隔离路径",
+      "detail": "CPU 分治走 ForkJoinPool 工作窃取，阻塞 I/O 走独立有界池或虚拟线程",
+      "tone": "amber"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "源码基线",
+      "text": "核对 OpenJDK 27 (jdk-27.0.1.1-ga)：AbstractQueuedSynchronizer、ReentrantReadWriteLock、StampedLock 与 ForkJoinPool。",
+      "tone": "blue"
+    }
+  ],
+  "note": "导读全景：串联 AQS 现代队列、Condition 双队列、StampedLock 版本戳与 ForkJoinPool 工作窃取。"
+}

@@ -1,0 +1,33 @@
+{
+  "type": "spacetime",
+  "title": "异步通缩经双标记握手与多代建表安全回收监视器",
+  "subtitle": "MonitorDeflationThread 独立于 STW 运行，先后完成双标记、复原头位、重建表、握手清缓存与释放内存",
+  "badge": "时序",
+  "width": 1240,
+  "lane_height": 90,
+  "nodes": [
+    {"id": "mdt", "label": "MonitorDeflationThread", "role": "250 ms / 60 s 唤醒", "tone": "blue"},
+    {"id": "om", "label": "空闲 ObjectMonitor", "role": "_in_use_list", "tone": "purple"},
+    {"id": "omt", "label": "对象头 + OMT 表", "role": "markWord & _curr", "tone": "teal"},
+    {"id": "jt", "label": "全体 JavaThreads", "role": "OMCache(2 槽)", "tone": "amber"},
+    {"id": "gc", "label": "并发 GC 线程", "role": "弱句柄/头访问", "tone": "green"}
+  ],
+  "messages": [
+    {"from": "mdt", "to": "om", "t1": 0.6, "t2": 1.2, "label": "1. CAS _owner=DEFLATER(2)", "tone": "blue"},
+    {"from": "mdt", "to": "om", "t1": 1.4, "t2": 2.0, "label": "2. CAS _contentions 0->INT_MIN", "tone": "red"},
+    {"from": "mdt", "to": "omt", "t1": 2.4, "t2": 3.0, "label": "3. CAS mark 10->01 再写 removed", "tone": "teal"},
+    {"from": "mdt", "to": "om", "t1": 3.4, "t2": 4.0, "label": "4. 批量 500 摘链 _in_use_list", "tone": "purple"},
+    {"from": "mdt", "to": "omt", "t1": 4.3, "t2": 5.0, "label": "5. rebuild(): 建新 _curr 迁活表项", "tone": "teal"},
+    {"from": "mdt", "to": "jt", "t1": 5.4, "t2": 6.2, "label": "6. Handshake 清空全部 OMCache", "tone": "amber"},
+    {"from": "mdt", "to": "gc", "t1": 6.4, "t2": 7.0, "label": "7. VM_RendezvousGCThreads 会合", "tone": "green"},
+    {"from": "mdt", "to": "om", "t1": 7.4, "t2": 8.0, "label": "8. delete_monitors + destroy 旧表", "tone": "green"}
+  ],
+  "events": [
+    {"node": "mdt", "t": 8.3, "label": "单轮上限 100 万", "tone": "green", "kind": "commit"}
+  ],
+  "callouts": [
+    {"node": "om", "t": 1.7, "text": "cnt<0 拦截晚到竞争者并令其退回轻量锁", "side": "bottom", "tone": "red"},
+    {"node": "jt", "t": 5.8, "text": "非全局 STW，逐线程安全点轻量握手", "side": "top", "tone": "amber"}
+  ],
+  "note": "来源：OpenJDK 27 monitorDeflationThread.cpp、synchronizer.cpp:1018-1240 与 objectMonitorTable.cpp:595-654。"
+}

@@ -1,0 +1,70 @@
+{
+  "type": "matrix_diff",
+  "title": "四代 synchronized 在头部开销与竞争代价的对照",
+  "subtitle": "横向对比对象头占用、无竞争加锁、重入路径、膨胀机制与虚拟线程/紧凑头兼容性",
+  "badge": "矩阵对照",
+  "width": 1240,
+  "name_col_title": "演进阶段",
+  "name_col_width": 200,
+  "columns": ["markWord 占用", "无竞争加锁", "重入实现", "膨胀与高竞争", "8 B 紧凑头", "虚拟线程卸载"],
+  "col_weights": [1.1, 1.0, 1.0, 1.2, 0.9, 1.0],
+  "rows": [
+    {
+      "name": "偏向锁",
+      "subtitle": "JDK 6–14 默认",
+      "badge": "已删除",
+      "tone": "red",
+      "cells": [
+        "占高 54 位存线程 ID + epoch，与 hash 互斥",
+        "同线程零 CAS，仅比对线程指针与 epoch",
+        "栈帧写空 BasicLock 记录重入深度",
+        "跨线程撤销触发 RevokeBias 全局 STW",
+        "不兼容：挤占 klass 位域",
+        "无虚拟线程时代，撤销成本极高"
+      ]
+    },
+    {
+      "name": "旧栈锁 LM_LEGACY",
+      "subtitle": "JDK 6–25（已移除）",
+      "badge": "已删除",
+      "tone": "slate",
+      "cells": [
+        "CAS 覆写整个 64 位头为栈上位移头指针",
+        "1 次 CAS 拷贝 markWord 至栈帧 BasicLock",
+        "栈帧写入 null 位移头表示重入",
+        "膨胀须还原位移头并覆写 OM 指针进对象头",
+        "不兼容：并发读 klass 极复杂",
+        "易导致载体线程 Pinning"
+      ]
+    },
+    {
+      "name": "轻量锁（无外置表）",
+      "subtitle": "JDK 21–26 过渡",
+      "badge": "诊断开关",
+      "tone": "amber",
+      "cells": [
+        "轻量态仅改低 2 位 00；膨胀态仍覆写整头",
+        "1 次 CAS 01->00 + 压入 8 槽 LockStack",
+        "栈顶重复压入同 oop（2 条汇编指令）",
+        "匿名膨胀仍将 OM* 写入对象头并存 dmw",
+        "不兼容：膨胀覆写高位 klass:22",
+        "JEP 491 借 LockStack 冻结支持卸载"
+      ]
+    },
+    {
+      "name": "轻量锁 + OMT 表",
+      "subtitle": "JDK 27 唯一默认",
+      "badge": "当前基线",
+      "tone": "green",
+      "cells": [
+        "全生命周期仅改最低 2 位（01/00/10）",
+        "1 次 CAS 01->00 + 8 槽 LockStack",
+        "栈顶重复压入同 oop，退出免 CAS",
+        "8 轮指数自旋 + OMT 哈希表 + 单链表 _entry_list",
+        "完全兼容 JEP 534（8 B 头默认开启）",
+        "完全兼容 JEP 491 无 Pinning 卸载"
+      ]
+    }
+  ],
+  "note": "来源：OpenJDK 27 markWord.hpp、lockStack.hpp、objectMonitorTable.cpp、JEP 374/491/534 与 PR #27041。"
+}

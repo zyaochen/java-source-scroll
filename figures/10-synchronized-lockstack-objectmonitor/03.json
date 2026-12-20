@@ -1,0 +1,64 @@
+{
+  "type": "log_tape",
+  "title": "ObjectMonitor 三缓存行隔离与单链表队列结构",
+  "subtitle": "216 B 结构体按 64 B 缓存行切开 _metadata、_owner 与队列尾部，合并 _cxq 与 _EntryList 为单链表",
+  "badge": "内存剖面",
+  "width": 1280,
+  "panels": [
+    {
+      "label": "A. ObjectMonitor 216 B 物理布局（OM_CACHE_LINE_SIZE = 64 B）",
+      "callout": "CAS 写 _owner 仅使第 1 缓存行失效，不污染第 0 行 _object 弱句柄与第 2 行 _recursions/_succ",
+      "replicas": [
+        {
+          "label": "CacheLine 0",
+          "role": "0..63 B",
+          "tone": "blue",
+          "entries": [
+            {"idx": "0..7", "term": "8B", "cmd": "_metadata(hash)", "state": "committed"},
+            {"idx": "8..15", "term": "8B", "cmd": "WeakHandle _object", "state": "committed"},
+            {"idx": "16..63", "term": "48B", "cmd": "PAD_MINUS_SIZE(0)", "state": "ghost"}
+          ]
+        },
+        {
+          "label": "CacheLine 1",
+          "role": "64..127 B",
+          "tone": "amber",
+          "entries": [
+            {"idx": "64..71", "term": "8B", "cmd": "_owner(0/1/2/tid)", "state": "conflict"},
+            {"idx": "72..79", "term": "8B", "cmd": "_prev_owner_tid", "state": "normal"},
+            {"idx": "80..127", "term": "48B", "cmd": "PAD_MINUS_SIZE(1)", "state": "ghost"}
+          ]
+        },
+        {
+          "label": "Line 2..3",
+          "role": "128..215 B",
+          "tone": "green",
+          "entries": [
+            {"idx": "128..143", "term": "16B", "cmd": "_next/_recursions", "state": "committed"},
+            {"idx": "144..167", "term": "24B", "cmd": "_entry_list/_succ", "state": "committed"},
+            {"idx": "168..191", "term": "24B", "cmd": "_Spin/_cnt/_vthr", "state": "normal"},
+            {"idx": "192..215", "term": "24B", "cmd": "_wait_set/_locks", "state": "normal"}
+          ]
+        }
+      ]
+    },
+    {
+      "label": "B. JDK 25+ 统一单链表 _entry_list（头部 CAS 压入，尾部懒建双向链 FIFO 摘除）",
+      "callout": "新竞争线程 CAS 压入 _entry_list 头部；持锁者释放时调用 entry_list_build_dll() 补全 prev 指针并取尾部唤醒",
+      "replicas": [
+        {
+          "label": "_entry_list",
+          "role": "PR #23421",
+          "tone": "purple",
+          "entries": [
+            {"idx": "head", "term": "CAS压入", "cmd": "W6(prev=null)", "state": "conflict"},
+            {"idx": "sll", "term": "单向区", "cmd": "W5 -> W4", "state": "normal"},
+            {"idx": "dll", "term": "双向区", "cmd": "W3 <=> W2", "state": "committed"},
+            {"idx": "tail", "term": "FIFO唤醒", "cmd": "W1(_entry_list_tail)", "state": "committed"}
+          ]
+        }
+      ]
+    }
+  ],
+  "note": "来源：OpenJDK 27 objectMonitor.hpp:145-206、objectMonitor.cpp:1269-1326、PR #23421 与 calc/10.py。"
+}

@@ -1,0 +1,32 @@
+{
+  "type": "state_machine",
+  "title": "JDK 27 锁状态机收口为无锁轻量锁与外置监视器三态",
+  "subtitle": "移除偏向锁与旧栈锁后，markWord 低 2 bit 仅在 01、00、10 间流转，膨胀后依赖异步通缩回收",
+  "badge": "状态机",
+  "width": 1200,
+  "row_height": 150,
+  "states": [
+    {"id": "unlocked", "label": "无锁 Unlocked", "sub": "lock=0b01 · 中性头原地留存", "row": 0, "col": 0, "tone": "green"},
+    {"id": "fast", "label": "轻量锁 LockStack", "sub": "lock=0b00 · oop 入每线程 8 槽", "row": 0, "col": 1, "tone": "blue"},
+    {"id": "anon", "label": "匿名膨胀过渡态", "sub": "lock=0b10 · _owner=ANONYMOUS(1)", "row": 1, "col": 1, "tone": "amber"},
+    {"id": "inflated", "label": "重量锁 ObjectMonitor", "sub": "lock=0b10 · _owner=tid/vtid", "row": 1, "col": 2, "tone": "purple"},
+    {"id": "deflating", "label": "异步通缩态", "sub": "_owner=DEFLATER(2) · cnt<0", "row": 0, "col": 2, "tone": "red"}
+  ],
+  "transitions": [
+    {"from": "unlocked", "to": "fast", "label": "CAS 01->00 入栈", "tone": "blue"},
+    {"from": "fast", "to": "unlocked", "label": "出栈 CAS 00->01", "tone": "green", "curve": -0.28},
+    {"from": "fast", "to": "fast", "label": "栈顶同 oop 重入", "tone": "blue"},
+    {"from": "fast", "to": "anon", "label": "他线程 8 轮自旋失败", "tone": "amber"},
+    {"from": "anon", "to": "inflated", "label": "原持锁者认领并移重入数", "tone": "purple"},
+    {"from": "fast", "to": "inflated", "label": "栈满/wait()/自膨胀", "tone": "purple", "curve": 0.2},
+    {"from": "inflated", "to": "deflating", "label": "空闲且 cnt=0 置双标记", "tone": "red"},
+    {"from": "deflating", "to": "unlocked", "label": "复原 01 后删表项", "tone": "green", "dashed": true}
+  ],
+  "guards_title": "核心安全不变量（OpenJDK 27 synchronizer.cpp / objectMonitor.cpp）",
+  "guards": [
+    "1. UseObjectMonitorTable=true 下膨胀前先写入 31 位 hashCode，且永不覆写 markWord 高 62 位（保住 klass:22 与 hash:31）。",
+    "2. 通缩必须先 CAS 将 markWord 锁位从 0b10 复原为 0b01，再从 ObjectMonitorTable 删除表项，杜绝 ABA 竞争。",
+    "3. _owner=DEFLATER_MARKER(2) 与 _contentions=INT_MIN 共同充当通缩哨兵，释放内存前必经全局 Handshake 清除 OMCache。"
+  ],
+  "note": "来源：OpenJDK 27 markWord.hpp、synchronizer.cpp:1789-2288 与 objectMonitor.cpp:785-873。"
+}

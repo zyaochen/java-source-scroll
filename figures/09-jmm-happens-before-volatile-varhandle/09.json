@@ -1,0 +1,32 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "ARM64 缺屏障与伪共享两类事故的多核传播拓扑",
+  "subtitle": "左边展示死读消除撕裂 JMM 同步全序，右边展示同缓存行热写拖垮只读与分配路径",
+  "badge": "事故拓扑",
+  "body_height": 470,
+  "nodes": [
+    {"id": "c0", "label": "ARM64 Core 0", "tag": "x=1; r1=y", "angle": -135, "tone": "blue", "icon": "server"},
+    {"id": "c1", "label": "ARM64 Core 1", "tag": "y=1; dead x", "angle": -45, "tone": "red", "icon": "crash"},
+    {"id": "c2", "label": "Mutator A", "tag": "热原子写", "angle": 35, "tone": "amber", "icon": "bolt"},
+    {"id": "c3", "label": "Shared Line", "tag": "64 B 冲突行", "angle": 100, "tone": "red", "icon": "crash"},
+    {"id": "c4", "label": "Reader / Alloc", "tag": "只读 final 字段", "angle": 165, "tone": "purple", "icon": "server"}
+  ],
+  "groups": [
+    {"label": "同步序断裂域 (JDK-8394913)", "members": ["c0", "c1"], "tone": "blue"},
+    {"label": "缓存行伪共享域 (#31600 / #14757)", "members": ["c2", "c3", "c4"], "tone": "red"}
+  ],
+  "edges": [
+    {"from": "c0", "to": "c1", "label": "死读删 ldar 断 SW 边", "tone": "red", "dashed": true, "curve": 18},
+    {"from": "c2", "to": "c3", "label": "CAS 频繁 RFO 写脏", "tone": "amber", "curve": 14},
+    {"from": "c3", "to": "c4", "label": "失效只读行占 35.75%", "tone": "red", "curve": 16}
+  ],
+  "side_notes": [
+    {
+      "title": "三案量化基线",
+      "text": "Shenandoah #31600 加填充后 DaCapo h2 吞吐由 2,051 升至 3,950 req/s (+92.59%)，P99 降 47.79%；Netty #14757 只读字段吃掉 35.75% 采样；Caffeine #2020 拆行后读吞吐 +37.5%。",
+      "tone": "amber"
+    }
+  ],
+  "note": "对应 OpenJDK PR #33845、PR #31600、Netty #14757 与 Caffeine #2020 一手公开数据。"
+}

@@ -1,0 +1,29 @@
+{
+  "type": "spacetime",
+  "title": "队尾取消空指针竞态与公共池阻塞耗尽分别锁死内核与业务",
+  "subtitle": "两起 2026 年公开事故复盘：JDK-8386085 cleanQueue 活锁与 Jenkins #939 commonPool 全员挂死",
+  "badge": "事故时序",
+  "width": 1240,
+  "lane_height": 110,
+  "nodes": [
+    {"id": "qa", "label": "取消线程 A", "role": "AQS cleanQueue", "tone": "red", "icon": "crash"},
+    {"id": "qb", "label": "新入队线程 B", "role": "casTail(p, r)", "tone": "blue", "icon": "bolt"},
+    {"id": "jk", "label": "Jenkins ProbeEngine", "role": "2103 插件 parallel()", "tone": "amber", "icon": "server"},
+    {"id": "cp", "label": "commonPool (14 槽)", "role": "全员 WAITING/SLEEP", "tone": "slate", "icon": "zzz"}
+  ],
+  "messages": [
+    {"from": "qa", "to": "qb", "t1": 1.0, "t2": 1.6, "label": "JDK-8386085: q 取消且 s==null，casTail(q,p) 成功", "tone": "red"},
+    {"from": "qb", "to": "qa", "t1": 2.0, "t2": 2.6, "label": "线程 A 旧代码执行 p.casNext(q, null) 抹空 next", "tone": "red", "style": "drop"},
+    {"from": "qa", "to": "qb", "t1": 3.0, "t2": 3.6, "label": "cleanQueue 见 p.next==null 跳过修补反复重扫活锁", "tone": "red", "dashed": true},
+    {"from": "jk", "to": "cp", "t1": 4.4, "t2": 5.0, "label": "Jenkins #939: streamAll().parallel() 跑 JGit clone", "tone": "amber"},
+    {"from": "cp", "to": "jk", "t1": 5.5, "t2": 6.1, "label": "14/14 线程卡 CompletableFuture.get；5 线程休眠限流", "tone": "red", "style": "slow"}
+  ],
+  "events": [
+    {"node": "qa", "t": 3.8, "label": "PR #31436 补 if (s != null) 根除活锁", "tone": "green", "kind": "commit", "pos": "above"},
+    {"node": "cp", "t": 6.3, "t2": 7.4, "label": "12 分钟 0 评分，/actuator/health 仍 <10ms", "tone": "red", "kind": "gc_pause"}
+  ],
+  "callouts": [
+    {"node": "jk", "t": 7.5, "text": "隔离阻塞 I/O 到独立有界池，切勿共用 commonPool", "side": "bottom", "tone": "green"}
+  ],
+  "note": "一手出处：github.com/openjdk/jdk/pull/31436（JDK-8386085）与 jenkins-infra/plugin-health-scoring#939。"
+}

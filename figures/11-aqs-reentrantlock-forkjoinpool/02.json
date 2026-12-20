@@ -1,0 +1,89 @@
+{
+  "type": "state_machine",
+  "title": "现代 AQS 以三位状态域与指数退避协调入队与唤醒",
+  "subtitle": "OpenJDK 27 AbstractQueuedSynchronizer.acquire() 取消早年 waitStatus，以 status 位域与 postSpins 闭环调度",
+  "badge": "AQS 状态机",
+  "width": 1220,
+  "row_height": 155,
+  "states": [
+    {
+      "id": "fast",
+      "label": "initialTryLock",
+      "sub": "无锁预筛 + 重入检查",
+      "row": 0,
+      "col": 0,
+      "tone": "teal",
+      "icon": "bolt"
+    },
+    {
+      "id": "alloc",
+      "label": "节点分配与入队",
+      "sub": "Exclusive/SharedNode (24 B)",
+      "row": 0,
+      "col": 1,
+      "tone": "blue"
+    },
+    {
+      "id": "wait",
+      "label": "WAITING = 1",
+      "sub": "写状态后重检一次防丢失唤醒",
+      "row": 0,
+      "col": 2,
+      "tone": "amber"
+    },
+    {
+      "id": "park",
+      "label": "LockSupport.park",
+      "sub": "平台线程 Parker / 虚拟线程卸载",
+      "row": 1,
+      "col": 2,
+      "tone": "slate",
+      "icon": "zzz"
+    },
+    {
+      "id": "spin",
+      "label": "队首 postSpins 自旋",
+      "sub": "1,3,7,15,31,63,127,255 退避",
+      "row": 1,
+      "col": 1,
+      "tone": "purple",
+      "icon": "clock"
+    },
+    {
+      "id": "own",
+      "label": "出队持锁成功",
+      "sub": "head = node，共享态连锁唤醒",
+      "row": 1,
+      "col": 0,
+      "tone": "green",
+      "icon": "crown"
+    },
+    {
+      "id": "cancel",
+      "label": "CANCELLED (负值)",
+      "sub": "cleanQueue 从 tail 反向清扫",
+      "row": 1,
+      "col": 3,
+      "tone": "red",
+      "icon": "crash"
+    }
+  ],
+  "transitions": [
+    {"from": "fast", "to": "own", "label": "CAS(0,1) 或重入成功", "tone": "green"},
+    {"from": "fast", "to": "alloc", "label": "争用失败进入 acquire", "tone": "blue"},
+    {"from": "alloc", "to": "wait", "label": "casTail 成功并设 t.next", "tone": "blue"},
+    {"from": "wait", "to": "park", "label": "再试失败且 status==1", "tone": "amber"},
+    {"from": "park", "to": "spin", "label": "unpark 唤醒且 clearStatus", "tone": "purple"},
+    {"from": "spin", "to": "own", "label": "first 且 tryAcquire 成功", "tone": "green"},
+    {"from": "spin", "to": "wait", "label": "被闯入抢走，重设 WAITING", "tone": "amber", "dashed": true, "curve": -28},
+    {"from": "park", "to": "cancel", "label": "中断 / 超时 / 异常", "tone": "red"},
+    {"from": "alloc", "to": "cancel", "label": "OOME 转 acquireOnOOME", "tone": "red", "dashed": true, "curve": -24}
+  ],
+  "guards_title": "OpenJDK 27 AQS 核心不变量（AbstractQueuedSynchronizer.java）",
+  "guards": [
+    "先置 status=WAITING 再重检 tryAcquire，配合 signalNext 原子清 WAITING 消除 lost-wakeup",
+    "队首出队先写 node.prev=null 再更新 head，后继见 pred.prev==null 时 onSpinWait 串行化",
+    "8 位有符号 postSpins 经 (byte)((postSpins<<1)|1) 溢出为 -1，精确封顶 255 次自旋（前 8 轮共 502 次）"
+  ],
+  "note": "节点体积与退避次数复算见 calc/11.py aqs_node_memory_and_backoff()，源码核对 AbstractQueuedSynchronizer.java:463-878。"
+}

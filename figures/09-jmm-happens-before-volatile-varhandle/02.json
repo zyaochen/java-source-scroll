@@ -1,0 +1,35 @@
+{
+  "type": "spacetime",
+  "title": "无同步顺序边时双线程可同时读出零值而发生重排",
+  "subtitle": "Store Buffer 延迟写回叠加编译器重排使 Dekker 读出 (0,0)，插 StoreLoad 屏障才截断乱序",
+  "badge": "时序剖面",
+  "width": 1120,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "t1", "label": "Core 0 (Thread 1)", "role": "写 x=1 读 y", "tone": "blue", "icon": "server"},
+    {"id": "sb0", "label": "Store Buffer 0", "role": "异步写缓冲", "tone": "amber", "icon": "clock"},
+    {"id": "mem", "label": "L3 / Main Mem", "role": "共享一致性域", "tone": "slate", "icon": "server"},
+    {"id": "sb1", "label": "Store Buffer 1", "role": "异步写缓冲", "tone": "amber", "icon": "clock"},
+    {"id": "t2", "label": "Core 1 (Thread 2)", "role": "写 y=1 读 x", "tone": "green", "icon": "server"}
+  ],
+  "events": [
+    {"node": "t1", "t": 1.0, "kind": "dot", "label": "store x=1 入缓冲", "tone": "blue"},
+    {"node": "t2", "t": 1.2, "kind": "dot", "label": "store y=1 入缓冲", "tone": "green"},
+    {"node": "t1", "t": 4.2, "kind": "crash", "label": "无屏障: 读 y==0", "tone": "red"},
+    {"node": "t2", "t": 4.4, "kind": "crash", "label": "无屏障: 读 x==0", "tone": "red"},
+    {"node": "t1", "t": 7.6, "kind": "dot", "label": "lock addl 排空缓冲", "tone": "teal"},
+    {"node": "t2", "t": 9.2, "kind": "dot", "label": "必见 x==1 或 y==1", "tone": "green"}
+  ],
+  "messages": [
+    {"from": "t1", "to": "sb0", "t1": 1.0, "t2": 2.0, "label": "x=1 (暂存)", "mono": true, "tone": "amber"},
+    {"from": "t2", "to": "sb1", "t1": 1.2, "t2": 2.2, "label": "y=1 (暂存)", "mono": true, "tone": "amber"},
+    {"from": "mem", "to": "t1", "t1": 2.8, "t2": 4.0, "label": "load y -> 0", "mono": true, "tone": "red", "dashed": true},
+    {"from": "mem", "to": "t2", "t1": 3.0, "t2": 4.2, "label": "load x -> 0", "mono": true, "tone": "red", "dashed": true},
+    {"from": "sb0", "to": "mem", "t1": 6.2, "t2": 7.4, "label": "StoreLoad 刷入 x=1", "tone": "teal"},
+    {"from": "mem", "to": "t2", "t1": 8.0, "t2": 9.0, "label": "load x -> 1", "mono": true, "tone": "green"}
+  ],
+  "callouts": [
+    {"node": "mem", "t": 5.2, "text": "x86 TSO 仅允许 Store->Load 乱序；ARM64 四种读写组合皆可乱序，缺失 volatile 极易暴露。", "side": "bottom", "tone": "amber"}
+  ],
+  "note": "基于 JLS SE 25 §17.4.4 同步顺序与 OpenJDK 27 orderAccess.hpp TSO Store Buffer 模型绘制。"
+}

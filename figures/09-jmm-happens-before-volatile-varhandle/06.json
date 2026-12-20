@@ -1,0 +1,59 @@
+{
+  "type": "log_tape",
+  "title": "紧凑头下热计数器与填充对象的缓存行对齐剖面",
+  "subtitle": "OpenJDK 27 默认 8 B 对象头下，紧排字段与 @Contended(128 B) / Disruptor 56 B 填充的内存剖面对比",
+  "badge": "内存布局",
+  "panels": [
+    {
+      "label": "(a) 未填充紧排 8 个 volatile long（总 72 B）：挤在 128 B 相邻预取对内",
+      "replicas": [
+        {
+          "label": "TightCounters",
+          "role": "72 B (伪共享)",
+          "icon": "crash",
+          "tone": "red",
+          "commit_idx": 1,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "Hdr 8B", "state": "committed"},
+            {"idx": 2, "term": 8, "cmd": "c0..c6 (56B)", "state": "conflict"},
+            {"idx": 3, "term": 64, "cmd": "c7 (8B)", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "c0..c6 同处前 64 B 缓存行，c7 落相邻 64 B 预取行；16 核并发写 RFO 串行，聚合吞吐跌至 13.89 M ops/s"
+    },
+    {
+      "label": "(b) JDK 27 8 B 头下 Striped64$Cell (272 B) 与 Disruptor 4.x Sequence (128 B)",
+      "replicas": [
+        {
+          "label": "Striped64$Cell",
+          "role": "272 B (@Contended)",
+          "icon": "crown",
+          "tone": "blue",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "Hdr 8B", "state": "committed"},
+            {"idx": 2, "term": 8, "cmd": "Front 128B", "state": "committed"},
+            {"idx": 3, "term": 136, "cmd": "val 8B", "state": "committed"},
+            {"idx": 4, "term": 144, "cmd": "Tail 128B", "state": "committed"}
+          ]
+        },
+        {
+          "label": "Disruptor Seq",
+          "role": "128 B (56B+56B)",
+          "icon": "server",
+          "tone": "green",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "Hdr 8B", "state": "committed"},
+            {"idx": 2, "term": 8, "cmd": "Lhs 56B", "state": "committed"},
+            {"idx": 3, "term": 64, "cmd": "val 8B", "state": "committed"},
+            {"idx": 4, "term": 72, "cmd": "Rhs 56B", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "热字段前后各隔 128 B 或 56 B，消除跨核缓存行乒乓；16 核 8 个 LongAdder 仅占 34.81 KiB，吞吐达 2,285.71 M ops/s"
+    }
+  ],
+  "note": "字段偏移按 OpenJDK 27 fieldLayoutBuilder.cpp (COH 8 B 头) 与 Disruptor 4.x Sequence.java 精确复算，见 calc/09.py。"
+}

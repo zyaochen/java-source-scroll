@@ -1,0 +1,44 @@
+{
+  "type": "quorum_ring",
+  "title": "外置监视器表以八分之一负载阈值维系单桶直查",
+  "subtitle": "C2 汇编仅读取最新 _curr 的单个哈希桶，慢路径沿 _prev 链向旧代探测并由通缩线程重建",
+  "badge": "并发拓扑",
+  "mode": "quorum",
+  "width": 1280,
+  "body_height": 520,
+  "center_label": "OMT 多代链",
+  "center_sub": "GROW_LOAD_FACTOR = 12.5%",
+  "nodes": [
+    {"id": "c2", "label": "C2 fast_lock", "tag": "无分支单桶直查", "x": 0.16, "y": 0.18, "tone": "blue", "icon": "bolt"},
+    {"id": "omc", "label": "OMCache (2 槽)", "tag": "每线程 MRU", "x": 0.16, "y": 0.52, "tone": "teal"},
+    {"id": "curr", "label": "_curr 新代数组", "tag": "容量 2^k · LF<=12.5%", "x": 0.62, "y": 0.18, "tone": "green", "icon": "crown"},
+    {"id": "om", "label": "ObjectMonitor*", "tag": "WeakHandle 校验 oop", "x": 0.84, "y": 0.52, "tone": "purple"},
+    {"id": "prev", "label": "_prev 旧代数组", "tag": "置 tombstone 阻新插", "x": 0.24, "y": 0.84, "tone": "amber"},
+    {"id": "mdt", "label": "MonitorDeflation", "tag": "rebuild + Handshake", "x": 0.78, "y": 0.84, "tone": "red", "icon": "clock"}
+  ],
+  "groups": [
+    {"label": "C2 内联快路径（零线性探测）", "members": ["c2", "omc", "curr"], "tone": "blue"},
+    {"label": "后台迁表与安全回收流程", "members": ["prev", "mdt"], "tone": "amber"}
+  ],
+  "edges": [
+    {"from": "c2", "to": "omc", "label": "1. 先查 2 槽", "tone": "teal"},
+    {"from": "c2", "to": "curr", "label": "2. hash & mask", "tone": "blue"},
+    {"from": "curr", "to": "om", "label": "88.25% 直中", "tone": "green"},
+    {"from": "curr", "to": "prev", "label": "慢路径 _prev 链", "tone": "amber", "dashed": true},
+    {"from": "mdt", "to": "prev", "label": "置墓碑迁活项", "tone": "red"},
+    {"from": "mdt", "to": "curr", "label": "reinsert 至新表", "tone": "green", "dashed": true}
+  ],
+  "side_notes": [
+    {
+      "title": "特殊槽位编码",
+      "text": "empty=0、tombstone=1、removed=2；任何指针 < 3 即视为特殊值，C2 一条 cmp 指令落回慢路。",
+      "tone": "blue"
+    },
+    {
+      "title": "负载上界证明",
+      "text": "12.5% 触发翻倍，几何级数多代迁表后单轮 < 25%，极端并发双满最坏仍严格 < 50%，永不死循环。",
+      "tone": "green"
+    }
+  ],
+  "note": "来源：OpenJDK 27 objectMonitorTable.hpp/cpp、c2_MacroAssembler_x86.cpp:304-343 与 calc/10.py。"
+}

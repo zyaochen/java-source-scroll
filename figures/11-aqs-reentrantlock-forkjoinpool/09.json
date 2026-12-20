@@ -1,0 +1,87 @@
+{
+  "type": "decision_tree",
+  "title": "按读写比、重入需求与阻塞属性选择并发锁与执行池",
+  "subtitle": "OpenJDK 27 显式锁与并行执行器生产选型决策树与高频反模式警示",
+  "badge": "选型决策",
+  "width": 1260,
+  "nodes": [
+    {
+      "id": "root",
+      "kind": "question",
+      "label": "并发诉求：共享状态加锁还是任务并行调度？",
+      "tone": "blue"
+    },
+    {
+      "id": "q_lock",
+      "kind": "question",
+      "label": "读多写少（读占比 >90%）且临界区极短无阻塞？",
+      "tone": "teal"
+    },
+    {
+      "id": "q_reent",
+      "kind": "question",
+      "label": "需要重入、Condition 或写降级语义？",
+      "tone": "amber"
+    },
+    {
+      "id": "r_stamped",
+      "kind": "recommend",
+      "label": "StampedLock 乐观读",
+      "detail": "0 CAS 快路径 + validate(loadFence)；升级至 JDK 14+ 避中断空转",
+      "tone": "green"
+    },
+    {
+      "id": "r_rrwl",
+      "kind": "recommend",
+      "label": "ReentrantReadWriteLock",
+      "detail": "JDK 25+ 64 位 AQLS 支持 21.47 亿并发读；注意写饥饿与 RFO",
+      "tone": "teal"
+    },
+    {
+      "id": "r_rlock",
+      "kind": "recommend",
+      "label": "ReentrantLock（默认非公平）",
+      "detail": "需严格尾延迟边界再切公平模式；支持超时/中断/多 Condition",
+      "tone": "blue"
+    },
+    {
+      "id": "q_pool",
+      "kind": "question",
+      "label": "任务是否为纯 CPU 分治（无网络/磁盘/长 sleep）？",
+      "tone": "purple"
+    },
+    {
+      "id": "r_fjp",
+      "kind": "recommend",
+      "label": "专用 ForkJoinPool 或 commonPool",
+      "detail": "CPU 分治用 LIFO 窃取；偶发阻塞须用 ManagedBlocker 封装",
+      "tone": "green"
+    },
+    {
+      "id": "r_io",
+      "kind": "recommend",
+      "label": "独立有界线程池 / 虚拟线程执行器",
+      "detail": "网络与数据库 I/O 与 commonPool 隔离，配背压与超时",
+      "tone": "blue"
+    },
+    {
+      "id": "anti_cp",
+      "kind": "antipattern",
+      "label": "反模式：在 parallelStream / commonPool 跑阻塞 I/O",
+      "detail": "拖垮全 JVM 共享池并致 Caffeine / HttpClient 连锁饿死",
+      "tone": "red"
+    }
+  ],
+  "edges": [
+    {"from": "root", "to": "q_lock", "label": "共享状态加锁", "tone": "blue"},
+    {"from": "root", "to": "q_pool", "label": "任务并行调度", "tone": "purple"},
+    {"from": "q_lock", "to": "q_reent", "label": "是（高读占比）", "tone": "teal"},
+    {"from": "q_lock", "to": "r_rlock", "label": "否（互斥/写多）", "tone": "blue"},
+    {"from": "q_reent", "to": "r_stamped", "label": "否（扁平读快照）", "tone": "green"},
+    {"from": "q_reent", "to": "r_rrwl", "label": "是（重入/Condition）", "tone": "teal"},
+    {"from": "q_pool", "to": "r_fjp", "label": "是（纯计算分治）", "tone": "green"},
+    {"from": "q_pool", "to": "r_io", "label": "否（含阻塞 I/O）", "tone": "blue"},
+    {"from": "q_pool", "to": "anti_cp", "label": "误用默认公共池", "tone": "red"}
+  ],
+  "note": "结合 OpenJDK 27 源码与三起公开事故总结的线上选型与反模式防线。"
+}

@@ -1,0 +1,61 @@
+{
+  "type": "matrix_diff",
+  "title": "JMM 四层访问模式按可见性与重排边界逐级递增",
+  "subtitle": "对应 OpenJDK 27 library_call.cpp 与 barrierSetC2.cpp 中的 Decorator 映射与 C2 IR 屏障",
+  "badge": "四层模式",
+  "width": 1240,
+  "name_col_width": 190,
+  "name_col_title": "访问模式",
+  "columns": ["C2 Decorator / IR 屏障", "x86-64 汇编落点", "AArch64 汇编落点", "语义保证与适用场景"],
+  "rows": [
+    {
+      "name": "Plain",
+      "subtitle": "get / set",
+      "badge": "零开销",
+      "tone": "slate",
+      "cells": [
+        "MO_UNORDERED，无 MemBar，允许循环外提与消除",
+        "普通 mov（~0.4 ns）",
+        "普通 ldr / str（~0.4 ns）",
+        "仅单线程程序序；仅用于线程封闭或外部锁保护字段"
+      ]
+    },
+    {
+      "name": "Opaque",
+      "subtitle": "getOpaque / setOpaque",
+      "badge": "进度保证",
+      "tone": "amber",
+      "cells": [
+        "MO_RELAXED + 前后 MemBarCPUOrder（仅编译器栅栏）",
+        "普通 mov，无硬件屏障（~0.4 ns）",
+        "普通 ldr / str，无 dmb（~0.4 ns）",
+        "同变量一致性与防循环外提；适合取消标志与近似监控计数"
+      ]
+    },
+    {
+      "name": "Release / Acquire",
+      "subtitle": "setRelease / getAcquire",
+      "badge": "单向因果",
+      "tone": "blue",
+      "cells": [
+        "MO_RELEASE 插 MemBarRelease；MO_ACQUIRE 插 MemBarAcquire",
+        "普通 mov，TSO 硬件免屏障（~0.4 ns）",
+        "stlr / ldar 单指令（~2.5 ns）",
+        "跨字段单向安全发布；适合单写多读快照与 Striped64 Cell CAS"
+      ]
+    },
+    {
+      "name": "Volatile",
+      "subtitle": "getVolatile / setVolatile",
+      "badge": "全局全序",
+      "tone": "green",
+      "cells": [
+        "MO_SEQ_CST：写前 Release + 写后 MemBarVolatile，读后 Acquire",
+        "写后 lock addl -64(%rsp), $0（~7.0 ns）",
+        "stlr / ldar（~2.5 ns），独立全屏障 dmb ish（~11.5 ns）",
+        "建立全局同步全序，禁止 Store->Load 乱序；适合 Dekker 与状态机"
+      ]
+    }
+  ],
+  "note": "源码核对自 library_call.cpp:2322-2338、barrierSetC2.cpp:51-359 与 calc/09.py。"
+}

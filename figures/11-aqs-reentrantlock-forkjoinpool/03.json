@@ -1,0 +1,31 @@
+{
+  "type": "spacetime",
+  "title": "条件等待先释锁入条件链再由唤醒迁回主同步队列",
+  "subtitle": "ConditionObject 以单向条件队列承接 await，经 doSignal 清除 COND 与 nextWaiter 后移入 AQS 主队列",
+  "badge": "条件双队列",
+  "width": 1220,
+  "lane_height": 110,
+  "nodes": [
+    {"id": "t1", "label": "线程 T1 (await)", "role": "原持锁者", "tone": "blue", "icon": "server"},
+    {"id": "cond", "label": "Condition 队列", "role": "firstWaiter/lastWaiter", "tone": "amber"},
+    {"id": "sync", "label": "AQS 同步队列", "role": "head / tail", "tone": "teal"},
+    {"id": "t2", "label": "线程 T2 (signal)", "role": "条件生产者", "tone": "green", "icon": "bolt"}
+  ],
+  "messages": [
+    {"from": "t1", "to": "cond", "t1": 1, "t2": 1.4, "label": "1. enableWait: status=COND|WAITING(3)", "tone": "blue"},
+    {"from": "t1", "to": "sync", "t1": 1.8, "t2": 2.2, "label": "2. release(savedState) 全量释锁并唤醒后继", "tone": "teal"},
+    {"from": "t2", "to": "sync", "t1": 2.7, "t2": 3.1, "label": "3. T2 获独占锁进入临界区", "tone": "green"},
+    {"from": "t2", "to": "cond", "t1": 3.8, "t2": 4.2, "label": "4. doSignal: 摘首节点并置 nextWaiter=null", "tone": "amber"},
+    {"from": "cond", "to": "sync", "t1": 4.6, "t2": 5.1, "label": "5. getAndUnsetStatus(COND) 后 enqueue(node)", "tone": "blue"},
+    {"from": "t2", "to": "sync", "t1": 5.8, "t2": 6.2, "label": "6. T2 unlock 触发 signalNext(head) unpark T1", "tone": "green"},
+    {"from": "sync", "to": "t1", "t1": 6.6, "t2": 7.1, "label": "7. canReacquire 为真，reacquire(savedState) 恢复重入", "tone": "teal"}
+  ],
+  "events": [
+    {"node": "t1", "t": 2.6, "t2": 6.4, "label": "ForkJoinPool.managedBlock(node) 挂起", "tone": "slate", "kind": "gc_pause"},
+    {"node": "cond", "t": 4.3, "label": "JDK-8325754 断链防老年代滞留", "tone": "green", "kind": "commit", "pos": "above"}
+  ],
+  "callouts": [
+    {"node": "t1", "t": 7.3, "text": "仅无超时 await 走 managedBlock；awaitNanos 仍走 parkNanos", "side": "bottom", "tone": "amber"}
+  ],
+  "note": "源码核对 AbstractQueuedSynchronizer.java:506-523、1547-1807 与 JDK-8325754（PR #17950）。"
+}

@@ -1,0 +1,25 @@
+{
+  "type": "decision_tree",
+  "title": "线上锁竞争停顿与监视器原生内存增长的排查树",
+  "subtitle": "按 JFR 锁事件、NMT mtObjectMonitor 水位、通缩日志与 CPU 火焰图四层定位根因",
+  "badge": "排障决策树",
+  "width": 1240,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "症状：原生 RSS 持续上涨还是 CPU/尾延迟异常？", "detail": "先用 jcmd VM.native_memory summary 与 JFR 区分内存与争抢", "tone": "blue"},
+    {"id": "q2", "kind": "question", "label": "NMT Object Monitors 占比高且居高不下？", "detail": "核对 -Xlog:monitorinflation=info 中 count 与 ceiling", "tone": "purple"},
+    {"id": "r1", "kind": "recommend", "label": "查保底通缩间隔与高水位天花板", "detail": "确认 GuaranteedAsyncDeflationInterval 未被置 0（默认 60000 ms）；检查业务是否对百万级唯一短命对象膨胀锁", "tone": "green"},
+    {"id": "a1", "kind": "antipattern", "label": "反模式：将保底间隔或阈值设为 0 避停顿", "detail": "JDK-8306825 曾致 wait(0) 彻底停用通缩；大量监视器滞留将推高 RSS 与 OMT 容量", "tone": "red"},
+    {"id": "q3", "kind": "question", "label": "火焰图热点在 SpinPause 还是 ParkEvent.park？", "detail": "async-profiler -e cpu 与 -e lock 分别采样", "tone": "amber"},
+    {"id": "r2", "kind": "recommend", "label": "SpinPause 占比高：核对短临界区自旋", "detail": "检查 FastLockingSpins 是否仍为 8（非旧值 13），或按锁对象分片降低跨核高频争抢", "tone": "green"},
+    {"id": "r3", "kind": "recommend", "label": "ParkEvent / JavaMonitorEnter 长尾：拆锁或换锁", "detail": "查 JFR JavaMonitorEnter 与 previousOwner；剔除临界区内 I/O，写多读少改 StampedLock / 分段锁", "tone": "green"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "q2", "label": "原生内存上涨", "tone": "purple"},
+    {"from": "q1", "to": "q3", "label": "CPU / 延迟异常", "tone": "amber"},
+    {"from": "q2", "to": "r1", "label": "是（count 持续攀升）", "tone": "green"},
+    {"from": "q2", "to": "a1", "label": "曾手动设 0 关通缩", "tone": "red"},
+    {"from": "q3", "to": "r2", "label": "SpinPause 热点", "tone": "blue"},
+    {"from": "q3", "to": "r3", "label": "park / 阻塞长尾", "tone": "green"}
+  ],
+  "note": "来源：OpenJDK 27 globals.hpp、synchronizer.cpp 与 JDK-8305994 / JDK-8306825 / JDK-8382311 排障路径。"
+}

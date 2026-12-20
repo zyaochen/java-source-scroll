@@ -1,0 +1,58 @@
+{
+  "type": "log_tape",
+  "title": "紧凑对象头每线程 LockStack 与两槽 OMCache 布局",
+  "subtitle": "锁状态仅切换 markWord 最低两位，高位 22 位 klass 与 31 位 hash 全程原地不动",
+  "badge": "内存剖面",
+  "width": 1240,
+  "panels": [
+    {
+      "label": "A. 64 位紧凑对象头 markWord（UseCompactObjectHeaders=true，8 B）",
+      "callout": "无锁 01 / 轻量锁 00 / 监视器 10 仅改写最低 2 bit，不再向线程栈拷贝位移头",
+      "replicas": [
+        {
+          "label": "markWord 8 B",
+          "role": "markWord.hpp",
+          "tone": "blue",
+          "entries": [
+            {"idx": "63..42", "term": "22b", "cmd": "klass: narrowKlass", "state": "committed"},
+            {"idx": "41..11", "term": "31b", "cmd": "hash: identityHash", "state": "committed"},
+            {"idx": "10..7", "term": "4b", "cmd": "valhalla", "state": "normal"},
+            {"idx": "6..3", "term": "4b", "cmd": "age(0..15)", "state": "normal"},
+            {"idx": "2", "term": "1b", "cmd": "self-fwd", "state": "normal"},
+            {"idx": "1..0", "term": "2b", "cmd": "01/00/10", "state": "conflict"}
+          ]
+        }
+      ]
+    },
+    {
+      "label": "B. JavaThread 内嵌 LockStack（80 B）与两槽 OMCache（32 B），合计每线程 112 B",
+      "callout": "_bad_oop_sentinel 紧贴 _base[0] 之前，C2 两条指令即可判重入且免除空栈下溢分支",
+      "replicas": [
+        {
+          "label": "LockStack 80 B",
+          "role": "CAPACITY=8",
+          "tone": "green",
+          "entries": [
+            {"idx": "hdr", "term": "8B", "cmd": "_top(offset)+pad", "state": "normal"},
+            {"idx": "-1", "term": "8B", "cmd": "_bad_oop_sentinel", "state": "conflict"},
+            {"idx": "0", "term": "8B", "cmd": "_base[0]: oopA", "state": "committed"},
+            {"idx": "1", "term": "8B", "cmd": "_base[1]: oopB", "state": "committed"},
+            {"idx": "2", "term": "8B", "cmd": "_base[2]: oopB(重入)", "state": "committed"},
+            {"idx": "3..7", "term": "40B", "cmd": "空闲 5 槽(null)", "state": "ghost"}
+          ]
+        },
+        {
+          "label": "OMCache + Frame",
+          "role": "32 B + 8 B",
+          "tone": "teal",
+          "entries": [
+            {"idx": "slot0", "term": "16B", "cmd": "{oopX, OM_X*} MRU", "state": "committed"},
+            {"idx": "slot1", "term": "16B", "cmd": "{oopY, OM_Y*}", "state": "normal"},
+            {"idx": "frame", "term": "8B", "cmd": "BasicLock._monitor", "state": "committed"}
+          ]
+        }
+      ]
+    }
+  ],
+  "note": "来源：OpenJDK 27 markWord.hpp、lockStack.hpp、basicLock.hpp 与 calc/10.py。"
+}

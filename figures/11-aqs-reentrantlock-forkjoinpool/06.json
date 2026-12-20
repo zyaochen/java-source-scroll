@@ -1,0 +1,40 @@
+{
+  "type": "quorum_ring",
+  "title": "工作窃取以本地后进先出与远端先进先出兼顾局部与均衡",
+  "subtitle": "ForkJoinPool queues[] 偶数槽承接外部提交（512 槽），奇数槽归属 worker（64 槽）并按 xorshift 步长窃取",
+  "badge": "窃取拓扑",
+  "mode": "gossip",
+  "width": 1240,
+  "body_height": 470,
+  "nodes": [
+    {"id": "ext0", "label": "外部队列 q[0]", "tag": "512 槽 / seqlock", "x": 0.16, "y": 0.22, "tone": "amber", "icon": "server"},
+    {"id": "ext2", "label": "外部队列 q[2]", "tag": "512 槽 / seqlock", "x": 0.16, "y": 0.78, "tone": "amber", "icon": "server"},
+    {"id": "w1", "label": "Worker 1 q[1]", "tag": "64 槽 / top LIFO", "x": 0.48, "y": 0.20, "tone": "blue", "icon": "bolt"},
+    {"id": "w3", "label": "Worker 3 q[3]", "tag": "64 槽 / top LIFO", "x": 0.48, "y": 0.80, "tone": "blue", "icon": "bolt"},
+    {"id": "w5", "label": "Worker 5 q[5]", "tag": "空闲窃取者", "x": 0.80, "y": 0.50, "tone": "green", "icon": "clock"}
+  ],
+  "groups": [
+    {"label": "偶数槽：外部提交队列", "members": ["ext0", "ext2"], "tone": "amber"},
+    {"label": "奇数槽：内部工作队列", "members": ["w1", "w3", "w5"], "tone": "blue"}
+  ],
+  "edges": [
+    {"from": "ext0", "to": "w1", "label": "poll(base) FIFO 消费", "tone": "amber"},
+    {"from": "ext2", "to": "w3", "label": "poll(base) FIFO 消费", "tone": "amber"},
+    {"from": "w1", "to": "w5", "label": "xorshift 窃取 base 端大任务", "tone": "green", "curve": -22},
+    {"from": "w3", "to": "w5", "label": "CAS(a[base], t, null)", "tone": "green", "dashed": true, "curve": 22},
+    {"from": "w1", "to": "w3", "label": "helpJoin 沿 source 链协助", "tone": "teal", "dashed": true}
+  ],
+  "side_notes": [
+    {
+      "title": "缓存行隔离",
+      "text": "top、phase、stackPred、source 与 parking 标注 @Contended(\"w\") 填 128 B，隔离本地 push/pop 与远端 base 窃取伪共享。",
+      "tone": "blue"
+    },
+    {
+      "title": "数组容量与增长",
+      "text": "16 核机器 commonPool 并行度 15、queues 长度 32；内部数组初占 272 B，外部初占 2,064 B，满槽翻倍扩容。",
+      "tone": "teal"
+    }
+  ],
+  "note": "源码核对 OpenJDK 27 ForkJoinPool.java:1067-1073、1199-1441、1975-2033、2569-2627；容量复算见 calc/11.py。"
+}

@@ -1,0 +1,27 @@
+{
+  "type": "state_machine",
+  "title": "多核伪共享触发 MESI 缓存行失效风暴的状态循环",
+  "subtitle": "不同核心修改同一 64 B 缓存行内相邻字段，迫使缓存行在 Modified 与 Invalid 间反复乒乓",
+  "badge": "MESI 状态机",
+  "row_height": 196,
+  "states": [
+    {"id": "M", "label": "Modified (M)", "sub": "独占且脏，隔离写驻留 ~7.0 ns", "row": 0, "col": 0, "tone": "green", "icon": "crown"},
+    {"id": "E", "label": "Exclusive (E)", "sub": "独占干净，首次写零广播转 M", "row": 0, "col": 1, "tone": "blue", "icon": "server"},
+    {"id": "S", "label": "Shared (S)", "sub": "多核只读共享，写前需发失效", "row": 1, "col": 1, "tone": "amber", "icon": "server"},
+    {"id": "I", "label": "Invalid (I)", "sub": "被远端 RFO 驱逐，回读 ~45–110 ns", "row": 1, "col": 0, "tone": "red", "icon": "crash"}
+  ],
+  "transitions": [
+    {"from": "E", "to": "M", "label": "本地写命中（无总线流量）", "tone": "green", "curve": -22},
+    {"from": "M", "to": "I", "label": "远端写发 RFO（~45 / 110 ns）", "tone": "red", "curve": 58},
+    {"from": "I", "to": "M", "label": "本核重抢所有权（伪共享乒乓）", "tone": "red", "style": "dashed", "curve": 58},
+    {"from": "E", "to": "S", "label": "远端只读命中降级", "tone": "amber", "curve": 32},
+    {"from": "S", "to": "M", "label": "发 Invalidate 驱逐他核副本", "tone": "amber", "curve": 24},
+    {"from": "S", "to": "I", "label": "收到他核 Invalidate", "tone": "red", "curve": 22}
+  ],
+  "guards_title": "反伪共享隔离护栏（Anti-False-Sharing Guards）",
+  "guards": [
+    "热写字段独占 128 B 区域（覆盖 64 B 缓存行与相邻行硬件预取对），令核心长期停留在本地 M 态",
+    "只读 final 引用远离高频修改计数器，防止只读路径被邻近热写拖入 I 态（参见 Netty #14757 35.75% 耗时）"
+  ],
+  "note": "单 Socket RFO 45 ns / 跨 Socket NUMA 110 ns 吞吐缩放模型见 calc/09.py。"
+}

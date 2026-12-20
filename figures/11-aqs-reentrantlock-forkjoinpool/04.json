@@ -1,0 +1,72 @@
+{
+  "type": "matrix_diff",
+  "title": "公平锁以吞吐折损换取有序而乐观读以零写突破读瓶颈",
+  "subtitle": "OpenJDK 27 四类显式锁内核布局与 8 核 99:1 读多写少缓存网关算例（10 万请求/批）",
+  "badge": "四锁对照",
+  "width": 1240,
+  "name_col_title": "锁实现与模式",
+  "name_col_width": 220,
+  "columns": [
+    "底层 state 与上限",
+    "排队与闯入策略",
+    "重入与 Condition",
+    "99:1 吞吐与批耗时",
+    "读侧 CAS 次数与风险"
+  ],
+  "col_weights": [1.15, 1.15, 1.0, 1.05, 1.15],
+  "rows": [
+    {
+      "name": "ReentrantLock(true)",
+      "subtitle": "FairSync 严格 FIFO",
+      "badge": "低尾抖动",
+      "tone": "amber",
+      "cells": [
+        "32 位 int；最大重入 2,147,483,647",
+        "先查 hasQueuedThreads / Predecessors，禁闯入",
+        "支持重入；支持多 Condition",
+        "0.484 Mops/s；206.41 ms/批",
+        "198,000 次读 CAS；每次交接付 8 us 唤醒"
+      ]
+    },
+    {
+      "name": "ReentrantLock(false)",
+      "subtitle": "NonfairSync 默认模式",
+      "badge": "默认互斥",
+      "tone": "blue",
+      "cells": [
+        "32 位 int；最大重入 2,147,483,647",
+        "首尝试无守卫 CAS 闯入，队首靠 postSpins 抗饥饿",
+        "支持重入；支持多 Condition",
+        "4.329 Mops/s；23.10 ms/批",
+        "198,000 次读 CAS；批处理 k=8 吞吐为公平 6.75x"
+      ]
+    },
+    {
+      "name": "ReentrantReadWriteLock",
+      "subtitle": "JDK 25+ 64 位 AQLS",
+      "badge": "读并发扩容",
+      "tone": "teal",
+      "cells": [
+        "64 位 long（高 32 读 / 低 32 写）；上限升 32,768.5x",
+        "非公平读遇队首写者让步；写可降级不可升级",
+        "读写均重入（HoldCounter）；仅写锁支持 Condition",
+        "8.798 Mops/s；11.37 ms/批",
+        "198,000 次读 CAS；8 核共享 state 行 MESI RFO 争用"
+      ]
+    },
+    {
+      "name": "StampedLock 乐观读",
+      "subtitle": "64 位版本戳 + CLH",
+      "badge": "零写快路径",
+      "tone": "green",
+      "cells": [
+        "64 位 long（7 位读 126 + WBIT 128 + 56 位版本）",
+        "乐观读无 CAS 仅读 state + loadFence 校验",
+        "不可重入；不支持 Condition；支持升降级转换",
+        "112.317 Mops/s；0.89 ms/批",
+        "仅 3,960 次重试 CAS（较 RRWL 快 12.77x）；禁递归重入"
+      ]
+    }
+  ],
+  "note": "源码核对 OpenJDK 27 ReentrantLock/RRWL/StampedLock.java；99:1 吞吐算例复算见 calc/11.py cache_gateway_illustrative_model()。"
+}

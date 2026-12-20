@@ -1,0 +1,27 @@
+{
+  "type": "decision_tree",
+  "title": "从 Unsafe 迁往标准内存访问与防伪共享选型四问",
+  "subtitle": "按访问域、跨字段因果序、争用密度逐层收敛，避开 JEP 498 告警与静默失效陷阱",
+  "badge": "选型决策",
+  "width": 1200,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "访问目标是堆内对象/数组，还是堆外原生内存？"},
+    {"id": "o_ffm", "kind": "recommend", "label": "FFM MemorySegment + VarHandle 视图", "detail": "替代 sun.misc.Unsafe 堆外偏移，零拷贝且带边界/生命周期校验", "tone": "purple"},
+    {"id": "q2", "kind": "question", "label": "是否只需单变量进度可见，还是要建立跨字段因果顺序？"},
+    {"id": "o_opaque", "kind": "recommend", "label": "VarHandle Opaque (getOpaque / setOpaque)", "detail": "插 MemBarCPUOrder 防循环外提，零硬件屏障（~0.4 ns），适合取消位", "tone": "amber"},
+    {"id": "q3", "kind": "question", "label": "是否存在双向 Store->Load 互斥（如 Dekker），还是单向安全发布？"},
+    {"id": "o_ra", "kind": "recommend", "label": "VarHandle Release / Acquire", "detail": "x86 免硬件屏障，ARM64 用 stlr/ldar（~2.5 ns），适合单写多读快照", "tone": "blue"},
+    {"id": "o_vol", "kind": "recommend", "label": "Volatile / 强 CAS + 分片计数（LongAdder）", "detail": "建立全局同步全序；高频多核写用 Striped64 或 56 B 类层次填充隔开", "tone": "green"},
+    {"id": "warn", "kind": "antipattern", "label": "双反模式：业务类加 @Contended 漏配参数 / 误用 lazySet 互斥", "detail": "RestrictContended=true 会静默忽略业务类注解；Release 写允许 Store->Load 乱序", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "o_ffm", "label": "堆外原生内存", "tone": "purple"},
+    {"from": "q1", "to": "q2", "label": "堆内字段/数组", "tone": "blue"},
+    {"from": "q2", "to": "o_opaque", "label": "仅单变量进度", "tone": "amber"},
+    {"from": "q2", "to": "q3", "label": "需跨字段因果", "tone": "blue"},
+    {"from": "q3", "to": "o_ra", "label": "单向安全发布", "tone": "blue"},
+    {"from": "q3", "to": "o_vol", "label": "双向全序/热写", "tone": "green"},
+    {"from": "o_vol", "to": "warn", "label": "常见误用", "tone": "red"}
+  ],
+  "note": "依据 JEP 193/471/498、OpenJDK 27 classFileParser.cpp:1896 与 VarHandle.java 整理。"
+}

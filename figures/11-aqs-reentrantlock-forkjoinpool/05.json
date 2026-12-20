@@ -1,0 +1,74 @@
+{
+  "type": "log_tape",
+  "title": "版本戳以低七位计数加高五十六位序列支撑无写乐观读",
+  "subtitle": "OpenJDK 27 StampedLock 64 位 state 演进与 JDK 8 不可中断中断空转修复对照",
+  "badge": "版本戳剖面",
+  "width": 1280,
+  "panels": [
+    {
+      "label": "(a) 64 位 state 位域切片（ORIGIN = 0x100，56 位版本在 1 亿写/秒下需 22.83 年回绕）",
+      "replicas": [
+        {
+          "label": "state 位布局",
+          "role": "volatile long",
+          "icon": "bolt",
+          "tone": "blue",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 56, "cmd": "bit 63..8 版本号", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "bit 7 WBIT=128", "state": "committed"},
+            {"idx": 3, "term": 7, "cmd": "bit 6..0 读数 0..126", "state": "committed"},
+            {"idx": 4, "term": 127, "cmd": "RBITS=127 溢出自旋", "state": "conflict"}
+          ]
+        },
+        {
+          "label": "版本戳状态转移",
+          "role": "写释放 +WBIT",
+          "icon": "clock",
+          "tone": "teal",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "初始 0x100", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "写锁 0x180", "state": "committed"},
+            {"idx": 3, "term": 2, "cmd": "写释 0x200", "state": "committed"},
+            {"idx": 4, "term": 2, "cmd": "1 读 0x201 乐观 0x200", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "tryOptimisticRead() 仅校验 (state & WBIT)==0 返回 state & SBITS；validate() 先发 loadFence() 防读越界重排"
+    },
+    {
+      "label": "(b) 中断处理演进：JDK 8 短路求值触发 833 万次/秒空转 vs OpenJDK 27 先清中断再休眠",
+      "replicas": [
+        {
+          "label": "JDK 8u 旧代码",
+          "role": "单核 100% CPU",
+          "icon": "crash",
+          "tone": "red",
+          "commit_idx": 1,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "readLock 阻塞", "state": "normal"},
+            {"idx": 2, "term": 1, "cmd": "外部调 interrupt", "state": "conflict"},
+            {"idx": 3, "term": 1, "cmd": "短路漏清中断位", "state": "conflict"},
+            {"idx": 4, "term": 8, "cmd": "park 即返 8.33M/s", "state": "conflict"}
+          ]
+        },
+        {
+          "label": "OpenJDK 27 现行",
+          "role": "JDK-8229442 修复",
+          "icon": "crown",
+          "tone": "green",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "acquireRead 挂起", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "清中断位记录标志", "state": "committed"},
+            {"idx": 3, "term": 1, "cmd": "重入 park 零空转", "state": "committed"},
+            {"idx": 4, "term": 2, "cmd": "获锁补回中断位", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "写锁持有 6 秒且 4 线程被中断时，JDK 8 累计空转近 2 亿次；OpenJDK 27 零空转且保留中断语义"
+    }
+  ],
+  "note": "源码核对 jdk27u StampedLock.java:314-642、1270-1426 与 jdk8u StampedLock.java:1119-1289；数字复算见 calc/11.py。"
+}

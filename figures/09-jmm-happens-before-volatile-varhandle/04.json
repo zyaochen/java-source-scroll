@@ -1,0 +1,73 @@
+{
+  "type": "matrix_diff",
+  "title": "x86 强存储序与 ARM64 弱序的屏障映射差异",
+  "subtitle": "对比 OpenJDK 27 x86.ad 与 aarch64.ad 在六类同步原语上的指令落点与迁移风险",
+  "badge": "双架构对照",
+  "width": 1240,
+  "name_col_width": 190,
+  "name_col_title": "屏障 / 原语",
+  "columns": ["x86-64 TSO (x86.ad)", "AArch64 弱序 (aarch64.ad)", "性能代价 (calc/09.py)", "x86 迁 ARM64 隐蔽风险"],
+  "rows": [
+    {
+      "name": "LoadLoad / Acquire",
+      "subtitle": "MemBarAcquire",
+      "badge": "读屏障",
+      "tone": "blue",
+      "cells": [
+        "空编码（ins_cost 0），硬件保读序",
+        "配对读用 ldar 消除 dmb，否则 dmb ishld",
+        "x86 ~0.4 ns vs ARM64 ~2.5 ns",
+        "C2 死读消除误删 ldar 时后续读上浮（JDK-8394913）"
+      ]
+    },
+    {
+      "name": "StoreStore / Release",
+      "subtitle": "MemBarRelease",
+      "badge": "写屏障",
+      "tone": "teal",
+      "cells": [
+        "空编码（ins_cost 0），FIFO Store Buffer 保写序",
+        "配对写用 stlr 消除 dmb，独立屏障 dmb ishst + ishld",
+        "x86 ~0.4 ns vs ARM64 ~2.5 ns",
+        "漏标 volatile 发布对象在 x86 罕见出错，在 ARM64 见零值"
+      ]
+    },
+    {
+      "name": "final 构造冻结",
+      "subtitle": "MemBarStoreStore",
+      "badge": "JLS §17.5",
+      "tone": "purple",
+      "cells": [
+        "UseStoreStoreForCtor=true，x86 空编码",
+        "构造器正常返回前发射 dmb ishst（可被逃逸分析消除）",
+        "x86 0 指令 vs ARM64 1 条 dmb ishst",
+        "非 final 字段无此屏障，逃逸发布读到未初始化字段"
+      ]
+    },
+    {
+      "name": "StoreLoad / Full",
+      "subtitle": "MemBarVolatile / Full",
+      "badge": "全序屏障",
+      "tone": "red",
+      "cells": [
+        "lock addl -64(%rsp), $0（6 B，ins_cost 400）",
+        "配对写用 stlr 省略尾 dmb，独立 fullFence 用 dmb ish",
+        "x86 ~7.0 ns vs ARM64 dmb ish ~11.5 ns",
+        "误用 lazySet/setRelease 替代 volatile 触发 Store-Load 乱序"
+      ]
+    },
+    {
+      "name": "CAS 原子更新",
+      "subtitle": "CompareAndSwap",
+      "badge": "原子 RMW",
+      "tone": "green",
+      "cells": [
+        "lock cmpxchg（自带全序语义，免附加屏障）",
+        "UseLSE=true 时 casal/ldaddal，否则 ldaxr + stlxr 循环",
+        "无争用 ~7 ns，跨核 RFO ~45 ns",
+        "LSE 无返回值退化 wzr 曾丢失 acquire 语义（JDK-8398834）"
+      ]
+    }
+  ],
+  "note": "源码核对自 x86.ad:8793-8905、aarch64.ad:7947-8089、parse1.cpp:1038-1052 及 assembler_aarch64.hpp:1150-1160。"
+}
