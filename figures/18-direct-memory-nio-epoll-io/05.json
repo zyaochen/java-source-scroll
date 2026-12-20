@@ -1,0 +1,61 @@
+{
+  "type": "matrix_diff",
+  "title": "传输 1 GiB 文件四条路径对照：拷贝、切换与释放成本",
+  "subtitle": "按 64 KiB 分块经 10 Gbps 网卡发送，不同抽象层在 CPU 内存带宽与回收确定性上差异悬殊",
+  "badge": "硬核对照",
+  "width": 1160,
+  "name_col_width": 196,
+  "name_col_title": "I/O 路径",
+  "columns": ["数据拷贝与 CPU 总线", "系统调用与切换", "原生释放机制", "典型瓶颈与边界"],
+  "rows": [
+    {
+      "name": "传统 Heap 读写",
+      "subtitle": "read + write (64 KiB)",
+      "badge": "4 次拷贝",
+      "tone": "red",
+      "cells": [
+        "2 次 DMA + 2 次 CPU 拷贝；内存总线读写 4.0 GiB（10G 线速占 4.66 GiB/s）",
+        "32,768 次系统调用，65,536 次用户态/内核态切换",
+        "无直接原生释放，但 NIO 临时直接缓存会驻留线程局部缓存",
+        "堆缓冲区传给通道仍会触发隐式 DirectByteBuffer 拷贝"
+      ]
+    },
+    {
+      "name": "MappedByteBuffer",
+      "subtitle": "FileChannel.map",
+      "badge": "3 次拷贝",
+      "tone": "amber",
+      "cells": [
+        "2 次 DMA + 1 次 CPU 拷贝；内存总线流量减半至 2.0 GiB",
+        "16,384 次写调用 + 262,144 次 4 KiB 缺页，省去 read 调用",
+        "无公开 unmap；须等 GC 驱动 BufferCleaner 或反射调 invokeCleaner",
+        "单段限 2 GiB (int 上限)，1 TiB 需 513 段，易撞 65,530 VMA 上限"
+      ]
+    },
+    {
+      "name": "FileChannel.transferTo",
+      "subtitle": "Linux sendfile(2)",
+      "badge": "0 CPU 拷贝",
+      "tone": "green",
+      "cells": [
+        "2 次 DMA（含网卡 SG-DMA），0 次 CPU 拷贝，0.0 GiB CPU 带宽",
+        "单次上限 2,147,479,552 B，1 GiB 最少仅 1 次系统调用",
+        "全程滞留内核 Page Cache，无 JVM 堆外释放负担",
+        "启用 TLS 加密时数据必须回用户态加密，零拷贝退化"
+      ]
+    },
+    {
+      "name": "FFM MemorySegment",
+      "subtitle": "map(..., Arena)",
+      "badge": "确定释放",
+      "tone": "blue",
+      "cells": [
+        "与 mmap 同享 0 堆拷贝与 Page Cache 映射，支持 64 位长偏移",
+        "单段可超 2 GiB，1 TiB 文件 1 个 VMA 即可覆盖",
+        "Arena.close() 确定性执行 munmap，零 GC 滞后",
+        "SharedSession 关闭触发全局 Handshake 校验，忌高频建毁"
+      ]
+    }
+  ],
+  "note": "来源：OpenJDK 27 FileChannel.java、MappedByteBuffer.java、MappedMemorySegmentImpl.java、sendfile(2) 与 calc/18.py。"
+}

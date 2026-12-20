@@ -1,0 +1,48 @@
+{
+  "type": "log_tape",
+  "title": "DowncallLinker 标准与 critical 汇编路径对比",
+  "subtitle": "OpenJDK 27 downcallLinker_x86_64.cpp 生成的 nep_invoker_blob（256 B + 16 B/参）指令序列对比",
+  "badge": "汇编剖面",
+  "width": 1300,
+  "panels": [
+    {
+      "label": "路径 A：标准 downcallHandle（_needs_transition=true；42 cyc / 14.00 ns @ 3 GHz，较标准 JNI 60 cyc 快 1.43x）",
+      "replicas": [
+        {
+          "label": "标准 Stub",
+          "role": "可阻塞 / 可回调",
+          "tone": "blue",
+          "entries": [
+            {"idx": "Step 1", "term": "锚栈", "cmd": "last_Java_frame", "state": "normal"},
+            {"idx": "Step 2", "term": "切态", "cmd": "_thread_in_native", "state": "normal"},
+            {"idx": "Step 3", "term": "换参", "cmd": "arg_shuffle ABI", "state": "committed"},
+            {"idx": "Step 4", "term": "直调", "cmd": "call target_addr", "state": "committed"},
+            {"idx": "Step 5", "term": "屏障", "cmd": "StoreLoad + poll", "state": "conflict"},
+            {"idx": "Step 6", "term": "回态", "cmd": "_thread_in_Java", "state": "normal"}
+          ]
+        }
+      ],
+      "callout": "相比标准 JNI 省去 JNIEnv* 传参与 jobject 句柄装拆箱，但仍保留全内存屏障（约 25 cyc）与安全点轮询，支持任意阻塞与 Upcall 回调。"
+    },
+    {
+      "label": "路径 B：Linker.Option.critical(true)（_needs_transition=false；13 cyc / 4.33 ns @ 3 GHz，较标准 JNI 快 4.62x）",
+      "replicas": [
+        {
+          "label": "Critical Stub",
+          "role": "零切换 + 直传堆数组",
+          "tone": "green",
+          "entries": [
+            {"idx": "Step 1", "term": "零切态", "cmd": "保持 in_Java 态", "state": "committed"},
+            {"idx": "Step 2", "term": "算址", "cmd": "addptr oop+off", "state": "committed"},
+            {"idx": "Step 3", "term": "换参", "cmd": "arg_shuffle ABI", "state": "committed"},
+            {"idx": "Step 4", "term": "直调", "cmd": "call target_addr", "state": "committed"},
+            {"idx": "Step 5", "term": "零屏障", "cmd": "免 fence / poll", "state": "committed"},
+            {"idx": "Step 6", "term": "返回", "cmd": "leave; ret", "state": "normal"}
+          ]
+        }
+      ],
+      "callout": "保持 _thread_in_Java 且无安全点轮询，GC 无法在调用窗口内搬移堆对象；若误用于长耗时或阻塞 C 函数，将直接卡死全进程 TTSP。"
+    }
+  ],
+  "note": "依据：OpenJDK 27 src/hotspot/cpu/x86/downcallLinker_x86_64.cpp、downcallLinker.cpp 与 calc/19.py。"
+}

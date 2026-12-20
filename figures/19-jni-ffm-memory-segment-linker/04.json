@@ -1,0 +1,73 @@
+{
+  "type": "matrix_diff",
+  "title": "五大收集器对 JNI 临界区的钉住与阻塞机制对照",
+  "subtitle": "OpenJDK 27 CollectedHeap::pin_object 在 Serial、Parallel、G1、Shenandoah 与分代 ZGC 中的真实实现",
+  "badge": "收集器对照",
+  "width": 1240,
+  "name_col_width": 180,
+  "name_col_title": "收集器",
+  "columns": ["pin_object 实现", "锁/阻塞粒度", "对 GC 周期的影响", "高危失效边界"],
+  "rows": [
+    {
+      "name": "Serial GC",
+      "subtitle": "serialHeap.cpp",
+      "badge": "全局阻断",
+      "tone": "red",
+      "cells": [
+        "GCLocker::enter / exit（Dekker 二元协议）",
+        "全进程全局（JNICritical_lock）",
+        "GC 等待所有临界线程退出后才可启动",
+        "长临界区阻塞全堆回收，耗尽 Eden 致分配线程停顿"
+      ]
+    },
+    {
+      "name": "Parallel GC",
+      "subtitle": "parallelScavengeHeap.cpp",
+      "badge": "全局阻断",
+      "tone": "amber",
+      "cells": [
+        "GCLocker::enter / exit（Dekker 二元协议）",
+        "全进程全局（JNICritical_lock）",
+        "JDK 25 重写消饥饿 OOM，但仍推迟 Young/Full GC",
+        "在临界区内再调 JNI/阻塞 I/O 易触发 GC 死锁"
+      ]
+    },
+    {
+      "name": "G1 GC (JEP 423)",
+      "subtitle": "g1CollectedHeap.inline.hpp",
+      "badge": "单区钉住",
+      "tone": "green",
+      "cells": [
+        "每线程 G1RegionPinCache 增减目标 Region 计数",
+        "单个 HeapRegion（32 GiB 堆占 0.049%）",
+        "不阻塞全局 GC；仅跳过已钉住 Region 的转移",
+        "256 个不同区被长钉占 12.5% 堆，挤占可回收空间"
+      ]
+    },
+    {
+      "name": "Shenandoah GC",
+      "subtitle": "shenandoahHeap.cpp",
+      "badge": "单区钉住",
+      "tone": "teal",
+      "cells": [
+        "heap_region_containing(o)->record_pin()",
+        "单个 ShenandoahHeapRegion",
+        "正常并发标记与转移；仅把钉住区排除出 CSet",
+        "漏调 ReleasePrimitiveArrayCritical 致区永久不可搬移"
+      ]
+    },
+    {
+      "name": "分代 ZGC",
+      "subtitle": "zJNICritical.cpp",
+      "badge": "停顿阻断",
+      "tone": "blue",
+      "cells": [
+        "ZJNICritical 有符号原子 _count 计数",
+        "全进程（仅拦 MarkStart / RelocateStart 停顿）",
+        "放行并发标记/转移主体，但阻塞转折点 STW 停顿",
+        "临界区拖长导致 ZGC 停顿延迟并触发 JNI Critical Stall"
+      ]
+    }
+  ],
+  "note": "依据：OpenJDK 27 gcLocker.cpp、g1CollectedHeap.inline.hpp、shenandoahHeap.cpp、zJNICritical.cpp 与 calc/19.py。"
+}

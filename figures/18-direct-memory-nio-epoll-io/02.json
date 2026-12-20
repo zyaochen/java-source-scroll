@@ -1,0 +1,67 @@
+{
+  "type": "log_tape",
+  "title": "DirectByteBuffer 双空间布局：128 B 堆壳锚定原生内存",
+  "subtitle": "堆上极小对象壳通过 address 指向 os::malloc(mtOther)，页对齐模式会放大真实原生占用",
+  "badge": "内存剖面",
+  "width": 1200,
+  "panels": [
+    {
+      "label": "(a) 默认布局（8 B 紧凑对象头 + CompressedOops）：128 B 堆壳撬动 64 KiB 原生块（512 倍杠杆）",
+      "replicas": [
+        {
+          "label": "Java 堆",
+          "role": "128 B 壳体",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 56, "cmd": "DirectBuf 56B", "state": "committed"},
+            {"idx": 2, "term": 40, "cmd": "Cleaner 40B", "state": "committed"},
+            {"idx": 3, "term": 32, "cmd": "Dealloc 32B", "state": "committed"}
+          ]
+        },
+        {
+          "label": "原生堆 mtOther",
+          "role": "os::malloc",
+          "icon": "crown",
+          "tone": "green",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 64, "cmd": "64 KiB 有效区", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "1 MiB 分段清零", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "NMT 归类至 Other（unsafe.cpp 调 os::malloc(sz, mtOther)），CleanerList 单节点 4,096 槽位占 16,400 B"
+    },
+    {
+      "label": "(b) 开启 -XX:+PageAlignDirectMemory（页大小 4 KiB）：限额校验 TOTAL_CAPACITY 而非 RESERVED_MEMORY",
+      "replicas": [
+        {
+          "label": "cap = 4 KiB",
+          "role": "配额记 4 KiB",
+          "icon": "clock",
+          "tone": "amber",
+          "commit_idx": 1,
+          "entries": [
+            {"idx": 1, "term": 4, "cmd": "垫片 <=4KiB", "state": "conflict"},
+            {"idx": 2, "term": 4, "cmd": "对齐区 4KiB", "state": "committed"}
+          ]
+        },
+        {
+          "label": "1 GiB 限额满载",
+          "role": "262,144 块",
+          "icon": "crash",
+          "tone": "red",
+          "commit_idx": 1,
+          "entries": [
+            {"idx": 1, "term": 1024, "cmd": "配额 1024MiB", "state": "committed"},
+            {"idx": 2, "term": 2048, "cmd": "实占 2048MiB", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "size = max(1, cap + 4 KiB)；4 KiB 小块开启页对齐后，真实原生分配量膨胀至 MaxDirectMemorySize 的 2.00 倍"
+    }
+  ],
+  "note": "来源：OpenJDK 27 Direct-X-Buffer.java.template、Bits.java、BufferCleaner.java、unsafe.cpp 与 calc/18.py。"
+}

@@ -1,0 +1,47 @@
+{
+  "type": "evolution_chain",
+  "title": "Java 跨语言边界演进：从 JNI 到 FFM 与权限收敛",
+  "subtitle": "JDK 1.1 至 JDK 27 用确定性内存段、直调原生 Stub 与统一受限权限替代高风险 JNI 胶水层",
+  "badge": "演进链",
+  "width": 1200,
+  "cols": 3,
+  "steps": [
+    {
+      "era": "JDK 1.1–13",
+      "title": "经典 JNI 与 Unsafe 堆外并存",
+      "problem": "Java 需调用操作系统与 C/C++ 库，却无安全原生内存抽象",
+      "breakthrough": "JNI 提供 JNIEnv 胶水层与临界数组访问；Unsafe 供框架读写裸地址",
+      "new_pain": "GetPrimitiveArrayCritical 触发 GCLocker 停顿；NewGlobalRef 漏删致泄漏与 SIGSEGV",
+      "tone": "slate"
+    },
+    {
+      "era": "JDK 14–22",
+      "title": "Project Panama 孵化与 JEP 454 / 423 转正",
+      "problem": "JNI 需手写 C 包装且每次调用强加状态转换，Unsafe 威胁 JVM 完整性",
+      "breakthrough": "JDK 22 JEP 454 转正 FFM（Arena/MemorySegment/Linker）；JEP 423 落地 G1 单区钉住",
+      "new_pain": "高频关闭 SharedSession 仍引发 Handshake 抖动（JDK-8335480 于后续版本收窄逆优化）",
+      "tone": "blue"
+    },
+    {
+      "era": "JDK 23–27",
+      "title": "JEP 471/472 统一权限与 Dekker GCLocker",
+      "problem": "JNI 与 Unsafe 长期绕过模块安全边界；Serial/Parallel GCLocker 存饥饿 OOM",
+      "breakthrough": "JEP 471 弃用 Unsafe 内存方法；JEP 472 统一 --enable-native-access；JDK 25 重写 GCLocker",
+      "new_pain": "未授原生权限时框架退回延迟清理，容器场景须显式权衡 Arena 模式与权限",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "确定性堆外内存路线（Arena + MemorySegment）",
+      "detail": "ofConfined 零 Handshake 确定性释放；ofShared 靠 ScopedMemoryAccess 防释放后用",
+      "tone": "teal"
+    },
+    {
+      "title": "零包装原生调用路线（Linker + critical）",
+      "detail": "DowncallLinker 生成 nep_invoker_blob 直传寄存器；critical(true) 1 条 addptr 传堆数组",
+      "tone": "purple"
+    }
+  ],
+  "note": "依据：OpenJDK 27 (jdk-27.0.1.1-ga) JEP 423/454/471/472 与 src/hotspot/share/prims/{jni,downcallLinker,scopedMemoryAccess}.cpp。"
+}

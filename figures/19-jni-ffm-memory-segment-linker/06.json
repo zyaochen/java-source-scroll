@@ -1,0 +1,61 @@
+{
+  "type": "matrix_diff",
+  "title": "FFM 四类 Arena 生命周期与原生内存释放边界",
+  "subtitle": "OpenJDK 27 ArenaImpl 与四类 MemorySessionImpl 在线程约束、释放时机与配额预留上的差异",
+  "badge": "Arena 对照",
+  "width": 1300,
+  "name_col_width": 172,
+  "name_col_title": "Arena 类型",
+  "columns": ["底层 Session / 线程约束", "释放时机与关闭成本", "计入 MaxDirectMemorySize", "典型适用场景"],
+  "rows": [
+    {
+      "name": "Arena.ofConfined()",
+      "subtitle": "单线程确定性",
+      "badge": "首选高速",
+      "tone": "green",
+      "cells": [
+        "ConfinedSession；仅 owner 线程可读写与关闭",
+        "try-with-resources 即刻 free；零 Handshake（~0.05 us）",
+        "否（shouldReserve=false，直调 allocateMemory）",
+        "请求级临时缓冲、单线程校验与短生命周期结构体"
+      ]
+    },
+    {
+      "name": "Arena.ofShared()",
+      "subtitle": "多线程确定性",
+      "badge": "低频关闭",
+      "tone": "blue",
+      "cells": [
+        "SharedSession；任意线程无锁读，单线程胜出关闭",
+        "close() 触发全局 Handshake（128 线程约 161.6 us）后 free",
+        "否（shouldReserve=false，靠容器 RSS 与 NMT 观测）",
+        "长生命周期 mmap 索引、跨线程共享大段内存池"
+      ]
+    },
+    {
+      "name": "Arena.ofAuto()",
+      "subtitle": "GC Cleaner 托管",
+      "badge": "延迟回收",
+      "tone": "amber",
+      "cells": [
+        "ImplicitSession；任意线程可读，不可显式 close",
+        "不可达后由 Cleaner 异步释放；无 Handshake 但易积压",
+        "是（shouldReserve=true，受 Bits.reserveMemory 约束）",
+        "低频分配且生命周期与 Java 对象图一致的缓冲区"
+      ]
+    },
+    {
+      "name": "Arena.global()",
+      "subtitle": "进程级永生",
+      "badge": "永不释放",
+      "tone": "slate",
+      "cells": [
+        "GlobalSession；@Stable 状态零存活检查",
+        "进程退出前永不释放；close() 抛 UnsupportedOperation",
+        "否（shouldReserve=false）",
+        "全局常量表、常驻动态库符号与单例 UpcallStub"
+      ]
+    }
+  ],
+  "note": "依据：OpenJDK 27 Arena.java、ArenaImpl.java、SharedSession.java、ConfinedSession.java、ImplicitSession.java 与 calc/19.py。"
+}

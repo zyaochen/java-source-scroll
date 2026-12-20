@@ -1,0 +1,49 @@
+{
+  "type": "matrix_diff",
+  "title": "三起真实 JFR 公开故障根因与止血路径对照",
+  "subtitle": "从堆外 Tracing 泄漏、动态重转换清码到 POSIX 定时器竞态，均可在 OpenJDK 源码逐行复盘",
+  "badge": "故障对照矩阵",
+  "width": 1220,
+  "name_col_width": 200,
+  "name_col_title": "公开事故",
+  "columns": ["线上表象与数字", "底层源码根因", "已验证修复（上游）", "生产兜底与排查命令"],
+  "rows": [
+    {
+      "name": "Datadog #3778",
+      "subtitle": "JDK-8293167 (2022)",
+      "badge": "原生泄漏",
+      "tone": "red",
+      "cells": [
+        "stackdepth=256 致 mtTracing 10 天涨至 130 MB（基线 32 KB），每 10–15 天 OOM",
+        "旧采样器借通用 Klass 入队缓冲，超默认 64 帧触发续配缓冲只增不收",
+        "JDK 20 PR #10129 拆独立采样队列；JDK 25 JEP 518 彻底废除异步栈走",
+        "NMT 盯 Tracing 区；低版本勿随意抬高 stackdepth 或升级 JDK 21+/25+"
+      ]
+    },
+    {
+      "name": "OpenJDK PR #17509",
+      "subtitle": "JDK-8324241 (2024)",
+      "badge": "全量逆优化",
+      "tone": "amber",
+      "cells": [
+        "预热服务 jcmd 动态开 JFR，数千至数万 nmethod 瞬间清空致数分钟延迟抖动",
+        "未提前设重定义能力则不记 evol_method 依赖，JFR 内部 JVMTI 重转换引爆全量清码",
+        "JDK 23+ 默认始终记录 evol_method（40 MB 代码仅增约 400 KB 即 0.98%）",
+        "JDK 17/21 启动即常驻 JFR（或显式评估 retransform），避免高峰动态首次开启"
+      ]
+    },
+    {
+      "name": "OpenJDK PR #33651",
+      "subtitle": "JDK-8396013 (2026)",
+      "badge": "竞态与泄漏",
+      "tone": "purple",
+      "cells": [
+        "热改 CPU-Time 周期可致 JVM 崩溃；停录后每新建线程持续泄漏 POSIX 核定时器",
+        "update_all_thread_timers 锁外改 timer_t；on_javathread_create 漏判采样器活跃态",
+        "PR #33651 将 timer 与队列合锁同生命周期，并修正 or_then_fetch 日志永静默缺陷",
+        "JDK 27 启用实验态 CPUTimeSample 时锁定单一速率、勿频繁热切且监控线程创建率"
+      ]
+    }
+  ],
+  "note": "来源：dd-trace-java#3778、OpenJDK PR #10129 / #17509 / #33651、jfrCPUTimeThreadSampler.cpp。"
+}

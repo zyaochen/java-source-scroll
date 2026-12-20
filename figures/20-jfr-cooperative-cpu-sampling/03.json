@@ -1,0 +1,39 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "双 Epoch 常量池与 2,053 桶栈表把体积压低 102.6 倍",
+  "subtitle": "事件正文只写 LEB128 整数 ID，元数据和符号随 Epoch 翻转异步落盘",
+  "badge": "去重与翻代拓扑",
+  "width": 1160,
+  "body_height": 470,
+  "nodes": [
+    {"id": "ev", "label": "EventWriter", "tag": "仅写 14 B ID", "angle": -90, "tone": "blue", "icon": "server"},
+    {"id": "st", "label": "StackTrace表", "tag": "2,053 桶懒解析", "angle": -18, "tone": "green", "icon": "server"},
+    {"id": "sp", "label": "StringPool", "tag": "16..128K 去重", "angle": 54, "tone": "teal", "icon": "server"},
+    {"id": "ep0", "label": "Epoch 0 池", "tag": "旧代异步落盘", "angle": 126, "tone": "amber", "icon": "clock"},
+    {"id": "ep1", "label": "Epoch 1 池", "tag": "新代并发标色", "angle": 198, "tone": "purple", "icon": "crown"}
+  ],
+  "groups": [
+    {"label": "热路径无锁引用（仅写整数 ID）", "members": ["ev", "st", "sp"], "tone": "blue"},
+    {"label": "双 Epoch 乒乓切换（仅翻代 STW）", "members": ["ep0", "ep1"], "tone": "purple"}
+  ],
+  "edges": [
+    {"from": "ev", "to": "st", "label": "stackTraceId", "tone": "blue", "curve": 14},
+    {"from": "ev", "to": "sp", "label": "stringId", "tone": "teal", "curve": -16},
+    {"from": "st", "to": "ep1", "label": "标色当前 Epoch", "tone": "purple", "curve": 16},
+    {"from": "ep0", "to": "ep1", "label": "Safepoint 1-bit 翻转", "tone": "amber", "dashed": true, "curve": 18}
+  ],
+  "side_notes": [
+    {
+      "title": "102.6 倍压缩算例",
+      "text": "10 万条 32 帧采样命中 500 条唯一调用栈：原生内联需 150.30 MiB，JFR 经 LEB128 + 常量池去重后仅 1.46 MiB。",
+      "tone": "green"
+    },
+    {
+      "title": "虚拟线程 Pin 守卫",
+      "text": "StringPool.storeString 入池加锁写原生缓冲前显式 Continuation.pin()，防止 EventWriter 跨载体漂移。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：jfrTraceIdEpoch.hpp、jfrStackTraceRepository.cpp、StringPool.java、calc/20.py。"
+}

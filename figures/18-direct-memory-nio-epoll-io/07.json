@@ -1,0 +1,30 @@
+{
+  "type": "spacetime",
+  "title": "epoll 零掩码陷阱：FIN 后接 RST 引发 EPOLLHUP 无限空转",
+  "subtitle": "Linux 内核无视事件掩码始终上报 EPOLLERR/EPOLLHUP，未及时 EPOLL_CTL_DEL 即把事件循环锁死在 100% CPU",
+  "badge": "时序漫话",
+  "width": 1140,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "peer", "label": "远端 Peer", "role": "SO_LINGER=0", "tone": "amber", "icon": "server"},
+    {"id": "kernel", "label": "Linux epoll", "role": "就绪队列", "tone": "blue", "icon": "clock"},
+    {"id": "bad", "label": "Netty 4.2.12", "role": "mask=0 滞留", "tone": "red", "icon": "crash"},
+    {"id": "fix", "label": "Netty 4.2.13+", "role": "PR #16689", "tone": "green", "icon": "crown"}
+  ],
+  "events": [
+    {"node": "bad", "t": 4.4, "kind": "dot", "label": "留 fd 设 mask=0", "tone": "red"},
+    {"node": "bad", "t": 6.2, "t2": 8.6, "kind": "gc_pause", "label": "epoll_wait 瞬返死循环 100% CPU", "pos": "above", "tone": "red"},
+    {"node": "fix", "t": 5.0, "kind": "dot", "label": "NONE(0) -> DEL", "tone": "green"}
+  ],
+  "messages": [
+    {"from": "peer", "to": "kernel", "t1": 0.7, "t2": 1.8, "label": "1. FIN (半关闭输入)", "mono": true, "tone": "amber"},
+    {"from": "kernel", "to": "bad", "t1": 2.1, "t2": 3.2, "label": "EPOLLRDHUP -> 停读", "mono": true, "tone": "blue"},
+    {"from": "peer", "to": "kernel", "t1": 3.5, "t2": 4.5, "label": "2. RST (强制复位)", "mono": true, "tone": "red"},
+    {"from": "kernel", "to": "bad", "t1": 4.8, "t2": 6.0, "label": "无视 mask=0 持续报 ERR/HUP", "mono": true, "tone": "red"},
+    {"from": "fix", "to": "kernel", "t1": 5.4, "t2": 6.8, "label": "EPOLL_CTL_DEL 摘除 fd", "mono": true, "tone": "green", "dashed": true}
+  ],
+  "callouts": [
+    {"node": "fix", "t": 8.0, "text": "JDK NIO 对历史空轮询采取连续 512 次瞬返重建 Selector（Netty #11125 曾报 60k 次/分）。", "side": "bottom", "tone": "amber"}
+  ],
+  "note": "来源：CVE-2026-42577 (GHSA-rwm7-x88c-3g2p)、Netty PR #16689、Netty #11125 与 Linux epoll(7)。"
+}

@@ -1,0 +1,27 @@
+{
+  "type": "decision_tree",
+  "title": "堆外缓冲区与 I/O 选型四问：先避拷贝，再控释放",
+  "subtitle": "按数据流向、文件大小与回收频率分层选型，把不可控的 GC 异步释放关在门外",
+  "badge": "选型决策",
+  "width": 1160,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "是否纯文件到 Socket 传输且无需用户态改写/TLS？"},
+    {"id": "o_sf", "kind": "recommend", "label": "FileChannel.transferTo (sendfile)", "detail": "0 CPU 拷贝、单次最高 2 GiB - 4 KiB，Kafka/静态文件服务首选", "tone": "green"},
+    {"id": "q2", "kind": "question", "label": "是否随机读写大文件（索引/WAL/只读表）？"},
+    {"id": "o_ffm", "kind": "recommend", "label": "FileChannel.map(..., Arena) (FFM)", "detail": "突破 2 GiB 限制，Arena.close() 确定性 munmap，替代 MappedByteBuffer", "tone": "blue"},
+    {"id": "q3", "kind": "question", "label": "是否高并发网络编解码（每秒万级以上报文）？"},
+    {"id": "o_netty", "kind": "recommend", "label": "Netty PooledByteBufAllocator", "detail": "4 MiB Chunk 池化 + 显式 refCnt 释放，规避 malloc 争用与 Cleaner 滞后", "tone": "purple"},
+    {"id": "o_dbb", "kind": "recommend", "label": "受控 DirectByteBuffer + maxCachedBufferSize", "detail": "显式配 MaxDirectMemorySize、禁用 DisableExplicitGC，并限幅线程缓存", "tone": "amber"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：DisableExplicitGC + 高频短命 DirectByteBuffer", "detail": "老年代几乎空闲却打满堆外配额，511 ms 退避后必然抛 Direct OOME", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "o_sf", "label": "是（纯透传）", "tone": "green"},
+    {"from": "q1", "to": "q2", "label": "否", "tone": "blue"},
+    {"from": "q2", "to": "o_ffm", "label": "是（文件随机访存）", "tone": "blue"},
+    {"from": "q2", "to": "q3", "label": "否（网络/内存缓冲）", "tone": "purple"},
+    {"from": "q3", "to": "o_netty", "label": "是（高吞吐网络）", "tone": "purple"},
+    {"from": "q3", "to": "o_dbb", "label": "否（低频或标准库）", "tone": "amber"},
+    {"from": "o_dbb", "to": "warn", "label": "高危组合", "tone": "red"}
+  ],
+  "note": "来源：OpenJDK 27 FileChannel.java、JEP 454、Bits.java 与生产选型准则。"
+}

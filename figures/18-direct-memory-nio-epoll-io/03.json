@@ -1,0 +1,30 @@
+{
+  "type": "spacetime",
+  "title": "Bits.reserveMemory 慢路径：协作清理与 511 ms 退避",
+  "subtitle": "配额触顶后先抢占式消化清理队列，再借 RESERVE_GC_EPOCH 串行触发单次 System.gc() 与 9 轮指数休眠",
+  "badge": "时序漫话",
+  "width": 1140,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "app", "label": "分配线程", "role": "allocateDirect", "tone": "blue", "icon": "server"},
+    {"id": "bits", "label": "Bits 锁与纪元", "role": "RESERVE_GC_EPOCH", "tone": "amber", "icon": "clock"},
+    {"id": "clean", "label": "BufferCleaner", "role": "ReferenceQueue", "tone": "green", "icon": "crown"},
+    {"id": "gc", "label": "HotSpot JVM_GC", "role": "DisableExplicitGC?", "tone": "red", "icon": "zzz"}
+  ],
+  "events": [
+    {"node": "app", "t": 1.2, "kind": "dot", "label": "CAS 失败", "tone": "amber"},
+    {"node": "gc", "t": 5.3, "t2": 6.6, "kind": "gc_pause", "label": "System.gc() 或空操作", "pos": "above", "tone": "purple"},
+    {"node": "app", "t": 7.0, "t2": 8.8, "kind": "gc_pause", "label": "9 轮退避 1..256 ms = 511 ms", "pos": "below", "tone": "amber"},
+    {"node": "app", "t": 9.4, "kind": "crash", "label": "抛 Direct OOME", "tone": "red"}
+  ],
+  "messages": [
+    {"from": "app", "to": "bits", "t1": 0.6, "t2": 1.8, "label": "tryReserveMemory 失败", "mono": true, "tone": "amber"},
+    {"from": "app", "to": "clean", "t1": 2.2, "t2": 3.4, "label": "tryCleaning() 助清 + waitRef", "mono": true, "tone": "green"},
+    {"from": "bits", "to": "gc", "t1": 4.0, "t2": 5.1, "label": "epoch 相等 -> System.gc()", "mono": true, "tone": "blue"},
+    {"from": "gc", "to": "clean", "t1": 6.1, "t2": 6.9, "label": "若未禁用则入队 PhantomCleaner", "tone": "green", "dashed": true}
+  ],
+  "callouts": [
+    {"node": "gc", "t": 7.8, "text": "开启 -XX:+DisableExplicitGC 后 JVM_GC 直接跳过回收，老年代 99.95% 空闲仍会在 511 ms 后抛 OOM。", "side": "bottom", "tone": "red"}
+  ],
+  "note": "来源：OpenJDK 27 Bits.java、BufferCleaner.java、Reference.java、jvm.cpp 与 calc/18.py。"
+}

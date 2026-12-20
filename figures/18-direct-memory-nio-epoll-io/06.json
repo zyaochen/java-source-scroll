@@ -1,0 +1,32 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "16 GiB 容器内存切分：默认堆外限额直接击穿 cgroup 红线",
+  "subtitle": "未设 MaxDirectMemorySize 时限额等同 -Xmx=8 GiB，叠加线程临时缓存即超 16,384 MiB 遭 OOM Kill",
+  "badge": "内存域圈选",
+  "width": 1160,
+  "body_height": 470,
+  "nodes": [
+    {"id": "heap", "label": "Java 堆", "tag": "8,192 MiB", "angle": -90, "tone": "blue", "icon": "server"},
+    {"id": "meta", "label": "JVM 固定开销", "tag": "1,600 MiB", "angle": -18, "tone": "slate", "icon": "clock"},
+    {"id": "cache", "label": "BufferCache", "tag": "2,048 vs 32 MiB", "angle": 54, "tone": "red", "icon": "crash"},
+    {"id": "netty", "label": "Netty Arenas", "tag": "192 MiB", "angle": 126, "tone": "amber", "icon": "server"},
+    {"id": "direct", "label": "活跃 Direct", "tag": "4,600 -> 3,872 MiB", "angle": 198, "tone": "green", "icon": "crown"}
+  ],
+  "groups": [
+    {"label": "失控态总 RSS 16,632 MiB > 16,384 MiB", "members": ["heap", "meta", "cache", "netty", "direct"], "tone": "red"},
+    {"label": "受控态峰值 13,888 MiB（余 2,496 MiB）", "members": ["heap", "meta", "netty", "direct"], "tone": "green"}
+  ],
+  "edges": [
+    {"from": "heap", "to": "direct", "label": "默认限额 = -Xmx (超余量 1,600 MiB)", "tone": "red", "dashed": true, "curve": -18},
+    {"from": "cache", "to": "direct", "label": "限幅 256 KiB 降 98.44%", "tone": "green", "curve": 16}
+  ],
+  "side_notes": [
+    {
+      "title": "示意算例结论",
+      "text": "128 线程各缓存 16 MiB 临时直接缓冲即锁死 2,048 MiB；配 MaxDirectMemorySize=4g 与 maxCachedBufferSize=262144 后，RSS 封顶 13,888 MiB，留出 15.23% 安全垫。",
+      "tone": "blue"
+    }
+  ],
+  "note": "来源：calc/18.py 16 GiB 容器示意预算模型与 OpenJDK 27 VM.java。"
+}

@@ -1,0 +1,62 @@
+{
+  "type": "evolution_chain",
+  "title": "JFR 四代演进：协作采样补安全，CPU计时补精度",
+  "subtitle": "从 JDK 11 开源事件引擎到 JDK 27 进程内脱敏，每代破局都瞄准前代的采样与生产边界",
+  "badge": "演进链",
+  "cols": 2,
+  "width": 1160,
+  "steps": [
+    {
+      "era": "JDK 11 · JEP 328",
+      "title": "零开销事件引擎开源",
+      "problem": "商业闭源门槛高，线上靠定时 jstack 触发全局 STW",
+      "breakthrough": "8 KiB TLB + 20x512 KiB 全局池 + LEB128 编码压低至 1% 以下",
+      "new_pain": "需手动 dump 磁盘文件离线分析，且异步栈遍历存在崩溃风险",
+      "tone": "slate"
+    },
+    {
+      "era": "JDK 14 · JEP 349",
+      "title": "Event Streaming 流式观测",
+      "problem": "离线导出 .jfr 延迟高，无法接入实时指标与异常告警",
+      "breakthrough": "RecordingStream 复用 68 B Chunk 头代次号无锁追尾消费",
+      "new_pain": "ExecutionSample 每轮仅采 5 线程，且易漏掉 Native 耗时",
+      "tone": "blue"
+    },
+    {
+      "era": "JDK 25 · JEP 518/509/520",
+      "title": "协作采样、CPU计时与方法插桩",
+      "problem": "异步栈遍历易触碰已卸载元数据，执行采样不等同真 CPU",
+      "breakthrough": "外抓 PC/SP 安全点自走栈 + POSIX SIGPROF + Class-File 插桩",
+      "new_pain": "CPUTimeSample 仅限 Linux 且仍处实验态，存在定时器竞态",
+      "tone": "green"
+    },
+    {
+      "era": "JDK 27 · JEP 536",
+      "title": "进程内敏感数据自动脱敏",
+      "problem": "默认采集的环境变量与启动参数可能把密钥写入 .jfr 归档",
+      "breakthrough": "落地前按 redact-key / redact-argument 规则原地脱敏",
+      "new_pain": "需与外部 APM 协同避免 SIGPROF 信号处理器冲突",
+      "tone": "teal"
+    }
+  ],
+  "branches": [
+    {
+      "title": "低开销常驻观测路线",
+      "detail": "默认 20 ms 协作式 ExecutionSample + RecordingStream，稳守 1% 以内预算",
+      "tone": "blue"
+    },
+    {
+      "title": "精细热点与方法诊断路线",
+      "detail": "按需叠开 Linux CPUTimeSample（500/s）或 MethodTiming/MethodTrace 定向插桩",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "源码基线",
+      "text": "OpenJDK 27 (jdk-27.0.1.1-ga)：JEP 518 与 JEP 520 已全面转正，JEP 509 (CPUTimeSample) 在 metadata.xml 中仍标 experimental=true。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：OpenJDK JEP 328 / 349 / 509 / 518 / 520 / 536 与 jdk-27.0.1.1 源码。"
+}

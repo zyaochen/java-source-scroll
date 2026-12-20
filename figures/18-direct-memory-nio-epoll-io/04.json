@@ -1,0 +1,28 @@
+{
+  "type": "state_machine",
+  "title": "DirectByteBuffer 生命周期：从活跃态到原生释放五态流转",
+  "subtitle": "除正常 GC 驱动的异步清理外，还存在显式 invokeCleaner 捷径与 DisableExplicitGC 滞留态",
+  "badge": "状态机涂鸦",
+  "width": 1120,
+  "row_height": 170,
+  "states": [
+    {"id": "live", "label": "活跃态 Live", "sub": "已扣 TOTAL_CAPACITY 并挂入 CleanerList", "row": 0, "col": 0, "tone": "blue", "icon": "server"},
+    {"id": "stale", "label": "老年代滞留", "sub": "对象已不可达但未遇 Major GC 扫描", "row": 0, "col": 1, "tone": "amber", "icon": "zzz"},
+    {"id": "queued", "label": "已入清理队列", "sub": "ReferenceHandler 推入 BufferCleaner queue", "row": 0, "col": 2, "tone": "purple", "icon": "clock"},
+    {"id": "freed", "label": "原生已释放", "sub": "CleanerList.remove + freeMemory + unreserve", "row": 1, "col": 1, "tone": "green", "icon": "crown"},
+    {"id": "oom", "label": "配额死锁 OOM", "sub": "DisableExplicitGC 跳过回收，511 ms 后抛错", "row": 1, "col": 2, "tone": "red", "icon": "crash"}
+  ],
+  "transitions": [
+    {"from": "live", "to": "stale", "label": "业务断引用且已晋升老年代", "tone": "amber", "curve": -16},
+    {"from": "stale", "to": "queued", "label": "并发标记或 System.gc() 发现", "tone": "purple", "curve": -16},
+    {"from": "queued", "to": "freed", "label": "CleaningRunnable 或 tryCleaning()", "tone": "green", "curve": 24},
+    {"from": "live", "to": "freed", "label": "Unsafe.invokeCleaner (att==null)", "tone": "blue", "style": "dashed", "curve": 36},
+    {"from": "stale", "to": "oom", "label": "禁显式 GC 且配额耗尽", "tone": "red", "curve": 24}
+  ],
+  "guards_title": "并发释放安全护栏（BufferCleaner Guards）",
+  "guards": [
+    "CleanerList.remove(phc) 加锁以尾部元素换位删除，保证 Deallocator.run() 至多执行一次，杜绝 double-free",
+    "slice/duplicate 借 att 字段强引用母缓冲且 cleaner=null，防止母缓冲先释放造成子视图悬空野指针"
+  ],
+  "note": "来源：OpenJDK 27 Direct-X-Buffer.java.template、BufferCleaner.java、Unsafe.java。"
+}

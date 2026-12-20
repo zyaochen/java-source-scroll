@@ -1,0 +1,28 @@
+{
+  "type": "state_machine",
+  "title": "采样状态机四态协同：Native 无暂停采栈与返回竞态转交",
+  "subtitle": "通过 sample_state 与 JfrSampleMonitor 避免 Native 线程返回 VM 时与采样线程发生栈撕裂",
+  "badge": "采样状态机",
+  "width": 1160,
+  "row_height": 176,
+  "states": [
+    {"id": "none", "label": "NO_SAMPLE", "sub": "空闲态，可接收新一轮采样", "row": 0, "col": 0, "tone": "green", "icon": "server"},
+    {"id": "java", "label": "JAVA_SAMPLE", "sub": "已抓 PC/SP 并武装局部轮询", "row": 0, "col": 1, "tone": "blue", "icon": "clock"},
+    {"id": "native", "label": "NATIVE_SAMPLE", "sub": "无暂停，采样线程异步读 LJF", "row": 1, "col": 0, "tone": "teal", "icon": "server"},
+    {"id": "wait", "label": "WAITING_NATIVE", "sub": "线程先返 VM，在锁上等待转交", "row": 1, "col": 1, "tone": "amber", "icon": "clock"}
+  ],
+  "transitions": [
+    {"from": "none", "to": "java", "label": "OSThreadSampler 抓顶帧", "tone": "blue", "curve": -26},
+    {"from": "java", "to": "none", "label": "入队或安全点自清完成", "tone": "green", "curve": 28},
+    {"from": "none", "to": "native", "label": "置态+arm_poll+系统屏障", "tone": "teal", "curve": -44},
+    {"from": "native", "to": "none", "label": "Native 栈遍历提交完成", "tone": "green", "curve": 44},
+    {"from": "native", "to": "wait", "label": "线程返回命中 poll 抢锁", "tone": "amber", "curve": -20},
+    {"from": "wait", "to": "java", "label": "采样器改投 JAVA 样本唤醒", "tone": "purple", "style": "dashed", "curve": 28}
+  ],
+  "guards_title": "并发与安全点护栏（jfrThreadSampler.cpp / jfrSampleMonitor.hpp）",
+  "guards": [
+    "Native 采样写 NATIVE_SAMPLE 与二次读 thread_state 之间必插 SystemMemoryBarrier::emit() 或 OrderAccess::fence()",
+    "采样器全程持 Threads_lock 防止跨安全点触碰虚拟线程 oop，同时隔离 macOS pthread_kill 与 os::create_thread 死锁"
+  ],
+  "note": "来源：jfrSampleRequest.hpp、jfrThreadSampler.cpp、jfrThreadSampling.cpp、jfrSampleMonitor.hpp。"
+}

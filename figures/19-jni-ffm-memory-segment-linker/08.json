@@ -1,0 +1,27 @@
+{
+  "type": "decision_tree",
+  "title": "跨语言调用与堆外释放选型决策树",
+  "subtitle": "按 JDK 版本、调用耗时与内存归属逐层分叉，避开 GCLocker 停顿、Handshake 风暴与延迟释放 OOM",
+  "badge": "选型决策",
+  "width": 1220,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "运行在 JDK 22+ 且可配置 --enable-native-access？"},
+    {"id": "o_jni", "kind": "recommend", "label": "存量 JNI（配合 G1 JEP 423 + -Xcheck:jni）", "detail": "短小缓冲用 GetByteArrayRegion；长驻类引用用 NewWeakGlobalRef 防死环", "tone": "amber"},
+    {"id": "q2", "kind": "question", "label": "单次原生调用是否极短（微秒级）、不阻塞且不回调 Java？"},
+    {"id": "o_crit", "kind": "recommend", "label": "FFM Linker.Option.critical(true/false)", "detail": "免状态切换与全屏障（~4 ns）；allowHeapAccess=true 可零拷贝直传堆数组", "tone": "green"},
+    {"id": "q3", "kind": "question", "label": "关联的堆外缓冲是否仅限单线程生命周期？"},
+    {"id": "o_conf", "kind": "recommend", "label": "FFM 标准 downcall + Arena.ofConfined()", "detail": "try-with-resources 即刻 free，零 Handshake 成本（~0.05 us）", "tone": "blue"},
+    {"id": "o_shared", "kind": "recommend", "label": "FFM 标准 downcall + 大段复用 Arena.ofShared() / malloc", "detail": "长生命周期按段复用共享 Arena，或持原生权限走池化 malloc/free", "tone": "purple"},
+    {"id": "warn", "kind": "antipattern", "label": "三大反模式：长临界区 / 高频关闭 SharedArena / 缺权限退回 Cleaner", "detail": "分别触发 GCLocker 停顿、全进程 Handshake 风暴与容器 exit 137 OOMKilled", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "o_jni", "label": "否（JDK 17/存量）", "tone": "amber"},
+    {"from": "q1", "to": "q2", "label": "是（推荐 FFM）", "tone": "blue"},
+    {"from": "q2", "to": "o_crit", "label": "是（极短叶函数）", "tone": "green"},
+    {"from": "q2", "to": "q3", "label": "否（常规/阻塞/Upcall）", "tone": "blue"},
+    {"from": "q3", "to": "o_conf", "label": "是（请求级单线程）", "tone": "blue"},
+    {"from": "q3", "to": "o_shared", "label": "否（跨线程共享）", "tone": "purple"},
+    {"from": "o_shared", "to": "warn", "label": "红线警示", "tone": "red"}
+  ],
+  "note": "依据：OpenJDK 27 JEP 454/472 规范与 Netty #13480/#16606、OpenSearch k-NN #74 生产教训。"
+}

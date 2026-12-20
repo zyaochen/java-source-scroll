@@ -1,0 +1,62 @@
+{
+  "type": "log_tape",
+  "title": "JNIHandleBlock 与低两位标签的内存剖面",
+  "subtitle": "OpenJDK 27 jniHandles.hpp 64 位布局：2 位 TypeTag 区分三类引用，每局部块 32 槽占 296 B",
+  "badge": "句柄剖面",
+  "width": 1300,
+  "panels": [
+    {
+      "label": "剖面 A：jobject 64 位指针低 2 位 TypeTag 编码（tag_mask = 0b11）",
+      "replicas": [
+        {
+          "label": "Local Ref",
+          "role": "JNIHandleBlock",
+          "tone": "blue",
+          "entries": [
+            {"idx": "63..2", "term": "62b", "cmd": "每线程私有 oop* 槽", "state": "committed"},
+            {"idx": "1..0", "term": "2b", "cmd": "0b00 local", "state": "normal"}
+          ]
+        },
+        {
+          "label": "Global Ref",
+          "role": "OopStorage 强根",
+          "tone": "red",
+          "entries": [
+            {"idx": "63..2", "term": "62b", "cmd": "JNI Global 槽地址", "state": "conflict"},
+            {"idx": "1..0", "term": "2b", "cmd": "0b10 global", "state": "conflict"}
+          ]
+        },
+        {
+          "label": "Weak Global",
+          "role": "OopStorage 弱根",
+          "tone": "green",
+          "entries": [
+            {"idx": "63..2", "term": "62b", "cmd": "JNI Weak 槽地址", "state": "committed"},
+            {"idx": "1..0", "term": "2b", "cmd": "0b01 weak", "state": "normal"}
+          ]
+        }
+      ],
+      "callout": "Global Ref 作为强 GC Root 锚定目标对象；若指向自定义 ClassLoader 加载的类且仅在 JNI_OnUnLoad 释放，将形成无法卸载的死环。"
+    },
+    {
+      "label": "剖面 B：JNIHandleBlock 296 B 结构体（malloc 对齐后 304 B = 9.50 B/槽；65,536 槽占 2,048 块 = 608 KiB C 堆）",
+      "replicas": [
+        {
+          "label": "Block #0 (头块)",
+          "role": "296 B / 32 槽",
+          "tone": "amber",
+          "entries": [
+            {"idx": "0..255", "term": "256 B", "cmd": "_handles[32]", "state": "committed"},
+            {"idx": "256..263", "term": "8 B", "cmd": "_top / rebuild", "state": "normal"},
+            {"idx": "264..271", "term": "8 B", "cmd": "_next -> #1", "state": "conflict"},
+            {"idx": "272..279", "term": "8 B", "cmd": "_last 尾块", "state": "normal"},
+            {"idx": "280..287", "term": "8 B", "cmd": "_pop_frame", "state": "normal"},
+            {"idx": "288..295", "term": "8 B", "cmd": "_free_list", "state": "normal"}
+          ]
+        }
+      ],
+      "callout": "循环创建局部引用不调 DeleteLocalRef 或 PushLocalFrame 时，rebuild_free_list 找不到空闲槽即持续追加 _next 块，线性拉长 GC 根扫描耗时。"
+    }
+  ],
+  "note": "依据：OpenJDK 27 src/hotspot/share/runtime/jniHandles.hpp/.cpp 与 calc/19.py。"
+}

@@ -1,0 +1,27 @@
+{
+  "type": "decision_tree",
+  "title": "生产剖析路线选型三问：先定平台与开销，再选采样器",
+  "subtitle": "在内置 JFR 协作采样、CPU-Time、方法插桩与外部 async-profiler 间清晰划界",
+  "badge": "选型决策树",
+  "width": 1200,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "是否需统计指定方法的精确调用次数、耗时极值或慢调用栈？"},
+    {"id": "o_mt", "kind": "recommend", "label": "JEP 520 MethodTiming / MethodTrace", "detail": "热路径优先 MethodTiming 聚合；长尾慢调用给 MethodTrace 配 threshold", "tone": "green"},
+    {"id": "q2", "kind": "question", "label": "目标是否需按真实 CPU 周期归因（含 JNI / C++ 热点与非均匀线程）？"},
+    {"id": "o_exec", "kind": "recommend", "label": "JEP 518 协作式 ExecutionSample", "detail": "全平台正式稳定，配合 RecordingStream 常驻低于 1% 开销", "tone": "blue"},
+    {"id": "q3", "kind": "question", "label": "是否运行在 Linux 且需同时看到内核栈 / 硬件 PMU / 避开实验期竞态？"},
+    {"id": "o_cput", "kind": "recommend", "label": "JEP 509 jdk.CPUTimeSample（速率限流）", "detail": "零外部 Agent、纯内置按 rate=500/s 采真 CPU，避开固定短周期风暴", "tone": "purple"},
+    {"id": "o_ap", "kind": "recommend", "label": "async-profiler（perf_events 输出 JFR）", "detail": "采硬件周期与内核 C 栈，禁用 JFR CPUTimeSample 以免 SIGPROF 冲突", "tone": "teal"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：同进程混开 CPUTimeSample 与 itimer 外部剖析器", "detail": "SIGPROF 处理器冲突直接拒启采样；未补丁版本热改周期还存在竞态风险", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "o_mt", "label": "是（方法级精确）", "tone": "green"},
+    {"from": "q1", "to": "q2", "label": "否（全局剖析）", "tone": "blue"},
+    {"from": "q2", "to": "o_exec", "label": "常驻低开销 / 非 Linux", "tone": "blue"},
+    {"from": "q2", "to": "q3", "label": "是（真 CPU 热点）", "tone": "purple"},
+    {"from": "q3", "to": "o_cput", "label": "仅需内置零依赖", "tone": "purple"},
+    {"from": "q3", "to": "o_ap", "label": "需内核栈 / 高稳定", "tone": "teal"},
+    {"from": "o_cput", "to": "warn", "label": "混用禁忌", "tone": "red"}
+  ],
+  "note": "来源：JEP 509 / 518 / 520 与 OpenJDK 27 源码核验（外部工具细化见 JVM-22）。"
+}

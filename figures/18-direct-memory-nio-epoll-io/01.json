@@ -1,0 +1,62 @@
+{
+  "type": "evolution_chain",
+  "title": "JVM 堆外与 I/O 演进：从 GC 托底走向确定性释放",
+  "subtitle": "四代迭代围绕两道瓶颈展开：原生内存回收滞后与内核态数据拷贝",
+  "badge": "演进链",
+  "width": 1200,
+  "cols": 4,
+  "steps": [
+    {
+      "era": "JDK 1.4",
+      "title": "DirectByteBuffer 与 NIO",
+      "problem": "堆数组传给系统调用前必须拷贝，大块 I/O 引发 GC 压力",
+      "breakthrough": "引入堆外直接内存、Selector 多路复用与 transferTo 零拷贝",
+      "new_pain": "原生释放绑定 GC 虚引用，MappedByteBuffer 缺显式 unmap",
+      "tone": "slate"
+    },
+    {
+      "era": "JDK 8u102 / 9",
+      "title": "临时缓存限幅与公开 Cleaner",
+      "problem": "线程局部 BufferCache 无限常驻大块临时直接内存",
+      "breakthrough": "新增 jdk.nio.maxCachedBufferSize 限幅与 java.lang.ref.Cleaner",
+      "new_pain": "DirectByteBuffer 仍耦合 jdk.internal.ref.Cleaner 与 ReferenceHandler",
+      "tone": "amber"
+    },
+    {
+      "era": "JDK 22 (JEP 454)",
+      "title": "FFM Arena 确定性映射",
+      "problem": "MappedByteBuffer 限 2 GiB 且无法在关闭文件前立刻 munmap",
+      "breakthrough": "FileChannel.map(..., Arena) 支持 64 位长映射与 Arena.close() 即刻释放",
+      "new_pain": "存量 DirectByteBuffer 仍需安全卸载老旧内部 Cleaner",
+      "tone": "blue"
+    },
+    {
+      "era": "JDK 26 / 27",
+      "title": "BufferCleaner 与流限幅",
+      "problem": "ReferenceHandler 混跑阻塞清理，Socket 流读大块触发缓存膨胀",
+      "breakthrough": "新建 BufferCleaner 专队、移除旧 Cleaner，并封顶流临时块至 128 KiB",
+      "new_pain": "高频网络框架仍需 PooledByteBufAllocator 池化躲避 malloc 抖动",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "系统级零拷贝路线",
+      "detail": "文件直传网络走 FileChannel.transferTo(sendfile) 与 transferFrom(splice)，绕开用户态 CPU 拷贝",
+      "tone": "teal"
+    },
+    {
+      "title": "显式引用计数路线",
+      "detail": "Netty PooledByteBufAllocator 借 Slab 切块与 retain/release 回收，脱离 GC 触发周期",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "OpenJDK 27 基线",
+      "text": "jdk-27.0.1.1-ga 已彻底删除 jdk.internal.ref.Cleaner（JDK-8361426），DirectByteBuffer 全面切至 java.nio.BufferCleaner。",
+      "tone": "blue"
+    }
+  ],
+  "note": "来源：OpenJDK 27 (jdk-27.0.1.1-ga) BufferCleaner.java、JEP 454 与 JDK-8344332/8361426/8371718。"
+}

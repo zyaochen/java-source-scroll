@@ -1,0 +1,65 @@
+{
+  "type": "matrix_diff",
+  "title": "四种 JFR 采样与方法追踪机制五维成本对照",
+  "subtitle": "时钟基准、原生代码可见性、单事件字节与 50 万 QPS 带宽开销决定适用边界",
+  "badge": "成本对照矩阵",
+  "width": 1220,
+  "name_col_width": 196,
+  "name_col_title": "JFR 机制",
+  "columns": ["触发与时钟基准", "Native 与偏置特征", "单事件与存储体积", "高并发 CPU / 带宽成本", "OpenJDK 27 成熟度"],
+  "rows": [
+    {
+      "name": "ExecutionSample",
+      "subtitle": "JEP 518 协作采样",
+      "badge": "默认常驻",
+      "tone": "blue",
+      "cells": [
+        "后台定时 20/10 ms，每轮最多 5 Java 线程",
+        "仅 Java 态；PcDesc + 合成帧大幅消除安全点偏置",
+        "LEB128 约 14 B/条（较定长 40 B 省 65.0%）",
+        "封顶 250–500 条/秒，常驻 CPU 低于 1%",
+        "正式特性，全平台默认开启"
+      ]
+    },
+    {
+      "name": "CPUTimeSample",
+      "subtitle": "JEP 509 CPU 计时",
+      "badge": "Linux 实验",
+      "tone": "purple",
+      "cells": [
+        "每线程 POSIX CPU 定时器发 SIGPROF，默认 500/s",
+        "覆盖 Java + Native 真 CPU，带 biased 与 failed 标记",
+        "LEB128 约 19 B/条；队列每线程 800 B–80 KiB",
+        "按速率 500/s 封顶；固定 10 ms 在 256 核达 25,600 信号/s",
+        "实验态（仅 Linux，需防 SIGPROF 冲突与周期竞态）"
+      ]
+    },
+    {
+      "name": "MethodTiming",
+      "subtitle": "JEP 520 聚合计时",
+      "badge": "零事件风暴",
+      "tone": "green",
+      "cells": [
+        "Class-File API 插桩，每次调用原子累加计数与极值",
+        "墙钟全耗时含锁与 I/O；不抓调用栈",
+        "每方法每分片仅 1 条约 48 B 汇总事件",
+        "50 万 QPS 仅耗 1.75% 单核 CPU，带宽恒定 48 B/min",
+        "正式特性，适合热方法精确次数与均值/极值统计"
+      ]
+    },
+    {
+      "name": "MethodTrace",
+      "subtitle": "JEP 520 逐次追踪",
+      "badge": "配阈值用",
+      "tone": "amber",
+      "cells": [
+        "Class-File API 插桩 + try/catch-all 捕获异常返回",
+        "墙钟全耗时，默认附完整调用栈（stackTrace=true）",
+        "约 32 B/条，须靠 threshold 过滤避免海量写入",
+        "50 万 QPS 无阈值达 915.53 MiB/min；0.5% 尾部降为 4.58 MiB/min",
+        "正式特性，需配合 threshold 精准锁定慢调用"
+      ]
+    }
+  ],
+  "note": "来源：jfrOptionSet.cpp、jfrCPUTimeThreadSampler.cpp、PlatformTracer.java、calc/20.py。"
+}

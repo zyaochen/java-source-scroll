@@ -1,0 +1,39 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "JNI 全局引用死环与未授原生权限退化故障域",
+  "subtitle": "两起 Netty 真实生产故障的依赖闭环：JNI 强引用锚死 ClassLoader 与缺权限退化 Cleaner 致容器 OOM",
+  "badge": "故障拓扑",
+  "width": 1220,
+  "body_height": 470,
+  "nodes": [
+    {"id": "cl", "label": "Plugin CL", "tag": "无法卸载", "angle": -90, "tone": "red", "icon": "crash"},
+    {"id": "nlib", "label": "Native Lib", "tag": "OnUnLoad 不触发", "angle": -18, "tone": "amber", "icon": "server"},
+    {"id": "gref", "label": "NewGlobalRef", "tag": "OopStorage 强根", "angle": 54, "tone": "red", "icon": "crown"},
+    {"id": "noflag", "label": "缺 native-access", "tag": "禁 FFM malloc", "angle": 126, "tone": "purple", "icon": "clock"},
+    {"id": "cleaner", "label": "Cleaner 延迟释放", "tag": "exit 137 OOM", "angle": 198, "tone": "red", "icon": "crash"}
+  ],
+  "groups": [
+    {"label": "故障域 A：Netty #13480 强引用死环", "members": ["cl", "nlib", "gref"], "tone": "red"},
+    {"label": "故障域 B：Netty #16606 权限退化链", "members": ["noflag", "cleaner"], "tone": "purple"}
+  ],
+  "edges": [
+    {"from": "cl", "to": "nlib", "label": "加载 .so/.dylib", "tone": "amber", "curve": 16},
+    {"from": "nlib", "to": "gref", "label": "锚定 DnsResolver", "tone": "red", "curve": 16},
+    {"from": "gref", "to": "cl", "label": "强引用锁死 CL", "tone": "red", "curve": 16},
+    {"from": "noflag", "to": "cleaner", "label": "避 SharedArena 退回 GC", "tone": "purple", "dashed": true, "curve": 20}
+  ],
+  "side_notes": [
+    {
+      "title": "死环破局（PR #13584）",
+      "text": "非 JDK 引导类改用 NewWeakGlobalRef 持有，并在 JNI_OnUnLoad 配对 DeleteWeakGlobalRef，打破 ClassLoader 与原生库的强环。",
+      "tone": "green"
+    },
+    {
+      "title": "容器止血（#16606）",
+      "text": "JDK 25+ 显式授予 --enable-native-access=ALL-UNNAMED 走 FFM malloc/free 确定性释放，避免低核容器 Cleaner 积压触发 OOMKilled。",
+      "tone": "blue"
+    }
+  ],
+  "note": "依据：Netty Issues #13480 / #16606、PR #13584 / #16443 与 OpenJDK 27 Module.java / jniHandles.cpp。"
+}

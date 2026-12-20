@@ -1,0 +1,33 @@
+{
+  "type": "spacetime",
+  "title": "SharedSession 关闭靠 Handshake 防释放后用",
+  "subtitle": "OpenJDK 27 SharedSession::justClose 与 ScopedMemoryAccess_closeScope 消除多线程并发 Use-After-Free",
+  "badge": "关闭时序",
+  "width": 1200,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "closer", "label": "关闭线程", "role": "Arena.close()", "tone": "blue", "icon": "crown"},
+    {"id": "vm", "label": "Handshake 引擎", "role": "ScopedMemoryAccess", "tone": "purple", "icon": "clock"},
+    {"id": "r_in", "label": "读线程 A", "role": "正处 @Scoped 内", "tone": "red", "icon": "bolt"},
+    {"id": "r_hoist", "label": "读线程 B", "role": "外提检查编译帧", "tone": "amber", "icon": "server"},
+    {"id": "r_idle", "label": "读线程 C", "role": "无关业务帧", "tone": "green", "icon": "server"}
+  ],
+  "events": [
+    {"node": "closer", "t": 0.9, "kind": "dot", "label": "CAS acquire 0->-1; STATE=CLOSED", "tone": "blue"},
+    {"node": "r_in", "t": 4.4, "kind": "crash", "label": "挂异步异常退栈", "tone": "red"},
+    {"node": "r_hoist", "t": 5.0, "kind": "dot", "label": "仅逆优化该帧", "tone": "amber"},
+    {"node": "r_idle", "t": 5.4, "kind": "dot", "label": "零逆优化直接放行", "tone": "green"},
+    {"node": "closer", "t": 8.8, "kind": "dot", "label": "async==0 后执行 free/munmap", "tone": "green"}
+  ],
+  "messages": [
+    {"from": "closer", "to": "vm", "t1": 1.6, "t2": 2.6, "label": "closeScope0() -> Handshake::execute", "mono": true, "tone": "blue"},
+    {"from": "vm", "to": "r_in", "t1": 3.0, "t2": 4.0, "label": "查到匹配 session -> install_async_exception", "tone": "red"},
+    {"from": "vm", "to": "r_hoist", "t1": 3.4, "t2": 4.6, "label": "code->has_scoped_access() -> deoptimize", "tone": "amber"},
+    {"from": "vm", "to": "r_idle", "t1": 3.8, "t2": 5.0, "label": "非 java.base 即停栈遍历", "tone": "green"},
+    {"from": "r_in", "to": "closer", "t1": 6.4, "t2": 7.6, "label": "自处理异步异常 -> async_exceptions--", "mono": true, "tone": "purple"}
+  ],
+  "callouts": [
+    {"node": "closer", "t": 7.0, "text": "关闭线程在 SpinYield 循环等待 async_exceptions 归零后才调用 free，确保绝无悬垂访问触发 SIGSEGV。", "side": "top", "tone": "green"}
+  ],
+  "note": "依据：OpenJDK 27 SharedSession.java 与 src/hotspot/share/prims/scopedMemoryAccess.cpp（含 JDK-8335480 窄化逆优化）。"
+}

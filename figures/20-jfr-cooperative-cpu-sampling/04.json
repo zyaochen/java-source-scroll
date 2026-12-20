@@ -1,0 +1,30 @@
+{
+  "type": "spacetime",
+  "title": "JEP 518 协作式采样：外抓顶帧、局部武装与安全点自走栈",
+  "subtitle": "采样线程不再在暂停态冒险展开栈帧，由目标线程到达下一轮询点自走并用 PcDesc 去偏",
+  "badge": "协作采样时序",
+  "width": 1160,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "sampler", "label": "JfrSampler", "role": "非 Java 后台线程", "tone": "blue", "icon": "clock"},
+    {"id": "target", "label": "JavaThread", "role": "_thread_in_Java", "tone": "green", "icon": "server"},
+    {"id": "poll", "label": "Local Poll", "role": "线程局部轮询页", "tone": "amber", "icon": "crown"},
+    {"id": "repo", "label": "StackRepo", "role": "2,053 桶 + 事件缓冲", "tone": "purple", "icon": "server"}
+  ],
+  "events": [
+    {"node": "target", "t": 1.6, "t2": 2.9, "kind": "gc_pause", "label": "微秒级挂起抓 PC/SP", "pos": "above", "tone": "amber"},
+    {"node": "target", "t": 5.4, "kind": "dot", "label": "命中下一 Safepoint Poll", "tone": "green"},
+    {"node": "target", "t": 6.6, "kind": "dot", "label": "合成帧 / adjust_pc 去偏", "tone": "blue"}
+  ],
+  "messages": [
+    {"from": "sampler", "to": "target", "t1": 1.0, "t2": 1.6, "label": "Suspend + 持 Threads_lock", "mono": true, "tone": "blue"},
+    {"from": "sampler", "to": "poll", "t1": 2.1, "t2": 2.8, "label": "写 Request + arm_local_poll", "mono": true, "tone": "amber"},
+    {"from": "sampler", "to": "target", "t1": 2.9, "t2": 3.5, "label": "立即 Resume（零栈遍历）", "tone": "green"},
+    {"from": "poll", "to": "target", "t1": 5.0, "t2": 5.5, "label": "触发 process_sample_request", "mono": true, "tone": "amber"},
+    {"from": "target", "to": "repo", "t1": 7.4, "t2": 8.6, "label": "写 ExecutionSample + SafepointLatency", "mono": true, "tone": "purple"}
+  ],
+  "callouts": [
+    {"node": "target", "t": 7.2, "text": "若已在 SafepointBlob 返回轮询处，叠加合成编译帧并用 nm->pc_desc_near(sampled_pc) 回拨 PC 消偏。", "side": "bottom", "tone": "green"}
+  ],
+  "note": "来源：jfrThreadSampler.cpp、jfrSampleRequest.cpp、jfrThreadSampling.cpp（JEP 518）。"
+}

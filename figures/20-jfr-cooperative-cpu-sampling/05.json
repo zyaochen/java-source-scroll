@@ -1,0 +1,29 @@
+{
+  "type": "spacetime",
+  "title": "JEP 509 CPU计时采样：内核定时投递与双路协同清空",
+  "subtitle": "每线程独立 POSIX 定时器按真 CPU 消耗发 SIGPROF，Java 态自清队列、Native 态后台代走",
+  "badge": "CPU-Time 时序",
+  "width": 1160,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "kernel", "label": "Linux 内核", "role": "thread CPU clock", "tone": "purple", "icon": "clock"},
+    {"id": "sig", "label": "SIGPROF 回调", "role": "异步信号上下文", "tone": "amber", "icon": "crash"},
+    {"id": "queue", "label": "TraceQueue", "role": "20..2,000 槽 SPSC", "tone": "blue", "icon": "server"},
+    {"id": "walker", "label": "自走 / CPU线程", "role": "安全点 / 100 ms", "tone": "green", "icon": "crown"}
+  ],
+  "events": [
+    {"node": "kernel", "t": 1.2, "kind": "dot", "label": "真 CPU 时间片耗尽", "tone": "purple"},
+    {"node": "sig", "t": 3.4, "kind": "dot", "label": "按 si_overrun+1 补偿周期", "tone": "amber"},
+    {"node": "queue", "t": 5.8, "kind": "dot", "label": "满队丢样并触发扩容", "tone": "red"}
+  ],
+  "messages": [
+    {"from": "kernel", "to": "sig", "t1": 1.4, "t2": 2.4, "label": "SIGEV_THREAD_ID -> SIGPROF", "mono": true, "tone": "purple"},
+    {"from": "sig", "to": "queue", "t1": 3.6, "t2": 4.8, "label": "抓 PC/SP/LJF 入队 + 武装轮询", "mono": true, "tone": "blue"},
+    {"from": "queue", "to": "walker", "t1": 6.4, "t2": 7.6, "label": "Java 态安全点自清 -> CPUTimeSample", "tone": "green"},
+    {"from": "queue", "to": "walker", "t1": 7.8, "t2": 9.1, "label": "Native 态由后台线程加锁代走 LJF", "tone": "teal", "dashed": true}
+  ],
+  "callouts": [
+    {"node": "sig", "t": 4.6, "text": "安装前检查 SIGPROF 处理器冲突：若外部剖析器已占用，直接拒启并记录日志。", "side": "bottom", "tone": "amber"}
+  ],
+  "note": "来源：jfrCPUTimeThreadSampler.hpp/.cpp、jfrThreadSampling.cpp（JEP 509，Linux 实验态）。"
+}

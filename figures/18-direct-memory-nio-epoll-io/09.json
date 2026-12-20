@@ -1,0 +1,49 @@
+{
+  "type": "matrix_diff",
+  "title": "三起公开事故横评：触发路径、放大倍数与止血杠杆",
+  "subtitle": "从堆外配额锁死、2 B 静态初始化雪崩到 epoll 零掩码空转，每起故障都有明确源码根因",
+  "badge": "事故对照",
+  "width": 1280,
+  "name_col_width": 196,
+  "name_col_title": "公开事故",
+  "columns": ["触发机制", "量化放大后果", "源码级根因", "根治与止血杠杆"],
+  "rows": [
+    {
+      "name": "Elasticsearch / Netty",
+      "subtitle": "#25759 & #6813 (2017)",
+      "badge": "配额死锁",
+      "tone": "amber",
+      "cells": [
+        "大流量下 DirectByteBuffer 触顶 MaxDirectMemorySize",
+        "堆尚有充足余量却持续抛 Direct OOM，断连丢请求",
+        "-XX:+DisableExplicitGC 使 Bits 的 System.gc() 失效",
+        "删 DisableExplicitGC；G1 配 ExplicitGCInvokesConcurrent"
+      ]
+    },
+    {
+      "name": "Pulsar / Netty HTTP",
+      "subtitle": "netty#18625 (2026)",
+      "badge": "2 B 瘫痪 22.5 h",
+      "tone": "red",
+      "cells": [
+        "2.25 GiB 堆外满载瞬间首次加载 HttpClientCodec",
+        "2 B 分配失败拖垮 22.5 小时建连，打爆 258 万条日志",
+        "HttpObjectEncoder 静态块分配直接内存失败置错",
+        "预留堆外水位告警与预热关键类，避免静态块堆外分配"
+      ]
+    },
+    {
+      "name": "Netty Native Epoll",
+      "subtitle": "CVE-2026-42577 (2026)",
+      "badge": "CVSS 7.5 空转",
+      "tone": "purple",
+      "cells": [
+        "半关闭 TCP 连接先收 FIN 再收 RST（SO_LINGER=0）",
+        "事件循环单核 100% CPU 空转（对比 NIO #11125 512k/s）",
+        "EpollIoHandler 留 fd 掩码为 0，内核持续报 ERR/HUP",
+        "升级 Netty 4.2.13.Final (PR #16689) 摘除零掩码 fd"
+      ]
+    }
+  ],
+  "note": "来源：elastic/elasticsearch#25759、netty/netty#6813、#18625、GHSA-rwm7-x88c-3g2p、#16689、#11125。"
+}

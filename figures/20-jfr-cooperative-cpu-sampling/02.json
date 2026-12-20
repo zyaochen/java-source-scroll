@@ -1,0 +1,74 @@
+{
+  "type": "log_tape",
+  "title": "三级无锁缓冲与 68 B 分片头隔离热写与流式读取",
+  "subtitle": "JfrBuffer 双指针 _top/_pos 保障事务完整性，Chunk 头 68 B 代次哨兵协调异步消费",
+  "badge": "内存与分片剖面",
+  "width": 1160,
+  "panels": [
+    {
+      "label": "(a) JfrBuffer（48 B 头 + 8,144 B 载荷）：线程无锁推进 _pos，后台仅刷 [_top, _pos)",
+      "replicas": [
+        {
+          "label": "TLB 8 KiB",
+          "role": "线程私有热写",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 48, "cmd": "Header", "state": "committed"},
+            {"idx": 2, "term": 14, "cmd": "ExecSmpl", "state": "committed"},
+            {"idx": 3, "term": 19, "cmd": "CPUSmpl", "state": "committed"},
+            {"idx": 4, "term": 0, "cmd": "写中未提交", "state": "uncommitted"}
+          ]
+        },
+        {
+          "label": "Global 512 KiB",
+          "role": "20 块 = 10 MiB",
+          "icon": "crown",
+          "tone": "green",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 18, "cmd": "丢弃阈值", "state": "committed"},
+            {"idx": 2, "term": 10, "cmd": "最大外借", "state": "committed"},
+            {"idx": 3, "term": 100, "cmd": "晋升重试", "state": "committed"},
+            {"idx": 4, "term": 0, "cmd": "满写DataLoss", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "写入线程仅在完整事件就绪后 release_store 更新 _pos，后台永远只读取完整边界"
+    },
+    {
+      "label": "(b) Disk Chunk（12 MiB 上限，68 B 固定头）：GUARD=0xff 锁写与 COMPLETE=0 封口",
+      "replicas": [
+        {
+          "label": "Chunk Header",
+          "role": "68 B 大端头",
+          "icon": "crown",
+          "tone": "purple",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 8, "cmd": "FLR v2.1", "state": "committed"},
+            {"idx": 2, "term": 24, "cmd": "Size+CP+Meta", "state": "committed"},
+            {"idx": 3, "term": 32, "cmd": "Time+Freq", "state": "committed"},
+            {"idx": 4, "term": 4, "cmd": "Gen+Flags", "state": "committed"}
+          ]
+        },
+        {
+          "label": "Event Stream",
+          "role": "LEB128 变长体",
+          "icon": "server",
+          "tone": "teal",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "Events", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "Checkpoint", "state": "committed"},
+            {"idx": 3, "term": 3, "cmd": "StringPool", "state": "committed"},
+            {"idx": 4, "term": 4, "cmd": "Metadata", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "流式读端先查 generation!=0xff 再比前后代次，无需文件锁即可追尾消费活跃分片"
+    }
+  ],
+  "note": "来源：jfrBuffer.hpp、jfrStorage.cpp、jfrOptionSet.cpp、jfrChunkWriter.cpp、calc/20.py。"
+}

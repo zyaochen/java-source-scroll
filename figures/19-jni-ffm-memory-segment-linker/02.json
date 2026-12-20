@@ -1,0 +1,89 @@
+{
+  "type": "state_machine",
+  "title": "JNI 调用线程状态机与双态安全点检查路径",
+  "subtitle": "OpenJDK 27 interfaceSupport.inline.hpp 中 Java、Native 与 VM 三态切换及退出屏障",
+  "badge": "线程状态机",
+  "width": 1160,
+  "row_height": 176,
+  "states": [
+    {
+      "id": "java",
+      "label": "_thread_in_Java",
+      "sub": "执行字节码或 JIT 机器码，受安全点轮询约束",
+      "row": 0,
+      "col": 0,
+      "tone": "blue",
+      "icon": "bolt"
+    },
+    {
+      "id": "native",
+      "label": "_thread_in_native",
+      "sub": "运行 C/C++ 代码；栈帧已锚定，视为安全点安全态",
+      "row": 0,
+      "col": 1,
+      "tone": "amber",
+      "icon": "server"
+    },
+    {
+      "id": "vm",
+      "label": "_thread_in_vm",
+      "sub": "JNI_ENTRY 进入 HotSpot 内部解引用 jobject 或分配",
+      "row": 1,
+      "col": 1,
+      "tone": "purple",
+      "icon": "crown"
+    },
+    {
+      "id": "trans",
+      "label": "_thread_in_native_trans",
+      "sub": "写过渡态 + StoreLoad 全屏障 + 查 safepoint_poll",
+      "row": 1,
+      "col": 0,
+      "tone": "red",
+      "icon": "clock"
+    }
+  ],
+  "transitions": [
+    {
+      "from": "java",
+      "to": "native",
+      "label": "设 last_Java_frame + 写态",
+      "tone": "blue",
+      "curve": -22
+    },
+    {
+      "from": "native",
+      "to": "vm",
+      "label": "JNI_ENTRY (ThreadInVMfromNative)",
+      "tone": "purple",
+      "curve": 52
+    },
+    {
+      "from": "vm",
+      "to": "native",
+      "label": "make_walkable + storestore",
+      "tone": "amber",
+      "curve": -52
+    },
+    {
+      "from": "native",
+      "to": "trans",
+      "label": "原生返回写过渡态",
+      "tone": "red",
+      "curve": 24
+    },
+    {
+      "from": "trans",
+      "to": "java",
+      "label": "轮询无停顿后回 Java",
+      "tone": "green",
+      "curve": -28
+    }
+  ],
+  "guards_title": "跨态安全不变量（ThreadStateTransition Guards）",
+  "guards": [
+    "离 VM 进 Native 前先 make_walkable + storestore，保证 GC 可精确扫描栈上 oop",
+    "Native 回 Java/VM 前必经 StoreLoad 屏障（除非开启 UseSystemMemoryBarrier）并核对安全点"
+  ],
+  "note": "依据：OpenJDK 27 src/hotspot/share/runtime/interfaceSupport.inline.hpp 与 downcallLinker_x86_64.cpp。"
+}
