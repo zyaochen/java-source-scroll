@@ -1,0 +1,29 @@
+{
+  "title": "Java 源码长卷",
+  "repo": "erlang-source-scroll",
+  "github_user": "zyaochen",
+  "author": "chenziyao",
+  "description": "Erlang 源码长卷：BEAM 虚拟机、BeamAsm JIT、软实时抢占调度、每进程 GC、ETS、监督树与分布网的 22 篇手绘演进读本",
+  "prefix": "JVM",
+  "stages": [
+    "对象、类与字节码容器",
+    "解释执行与分层 JIT",
+    "内存模型、锁与虚拟线程",
+    "内存布局、Safepoint 与垃圾回收",
+    "堆外内存、I/O 与跨语言边界",
+    "观测、剖析与生产排障"
+  ],
+  "min_chars": 20000,
+  "max_chars": 48000,
+  "min_figs": 8,
+  "min_refs": 15,
+  "min_runbook_items": 8,
+  "nav_stages": [
+    "对象、类与字节码容器",
+    "解释执行与分层 JIT",
+    "内存模型、锁与虚拟线程",
+    "内存布局、Safepoint 与垃圾回收",
+    "堆外内存、I/O 与跨语言边界",
+    "观测、剖析与生产排障"
+  ]
+}
