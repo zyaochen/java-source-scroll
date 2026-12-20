@@ -1,0 +1,33 @@
+{
+  "type": "spacetime",
+  "title": "全局安全点经四阶段屏障同步并记录离场耗时",
+  "subtitle": "OpenJDK 27 SafepointSynchronize 与 PR #23756 三段计时（Reaching / At / Leaving）时序",
+  "badge": "同步时序",
+  "width": 1200,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "vm", "label": "VMThread", "role": "全局协调者", "tone": "blue", "icon": "crown"},
+    {"id": "t1", "label": "JavaThread A", "role": "快速命中 poll", "tone": "green", "icon": "server"},
+    {"id": "t2", "label": "JavaThread B", "role": "Native 安全态", "tone": "teal", "icon": "server"},
+    {"id": "t3", "label": "JavaThread C", "role": "拖尾慢线程", "tone": "red", "icon": "zzz"}
+  ],
+  "events": [
+    {"node": "vm", "t": 0.6, "kind": "dot", "label": "arm_safepoint()", "tone": "blue"},
+    {"node": "t1", "t": 1.6, "t2": 7.8, "kind": "gc_pause", "label": "WaitBarrier 阻塞", "pos": "above", "tone": "amber"},
+    {"node": "t2", "t": 1.8, "t2": 6.4, "kind": "dot", "label": "in_native 免等待", "tone": "teal"},
+    {"node": "t3", "t": 1.2, "t2": 5.0, "kind": "gc_pause", "label": "TTSP 拖尾（循环/IO）", "pos": "above", "tone": "red"},
+    {"node": "vm", "t": 5.3, "t2": 7.1, "kind": "commit", "label": "At safepoint (VMOp)", "pos": "above", "tone": "blue"},
+    {"node": "vm", "t": 7.3, "t2": 8.6, "kind": "gc_pause", "label": "Leaving (futex 唤醒)", "pos": "below", "tone": "purple"}
+  ],
+  "messages": [
+    {"from": "vm", "to": "t1", "t1": 0.8, "t2": 1.4, "label": "arm local poll", "mono": true, "tone": "blue"},
+    {"from": "vm", "to": "t3", "t1": 0.9, "t2": 1.5, "label": "arm local poll", "mono": true, "tone": "blue"},
+    {"from": "t3", "to": "vm", "t1": 5.0, "t2": 5.3, "label": "最后线程进入 _blocked", "tone": "red"},
+    {"from": "vm", "to": "t1", "t1": 7.6, "t2": 8.2, "label": "FUTEX_WAKE_PRIVATE", "mono": true, "tone": "green"},
+    {"from": "vm", "to": "t3", "t1": 7.7, "t2": 8.4, "label": "FUTEX_WAKE_PRIVATE", "mono": true, "tone": "green"}
+  ],
+  "callouts": [
+    {"node": "t3", "t": 3.1, "text": "全员停顿时间 = max(TTSP) + At + Leaving；PR #23756 实测 Leaving 可占总停顿 44.79%。", "side": "bottom", "tone": "red"}
+  ],
+  "note": "来源：OpenJDK 27 safepoint.cpp:190-488 / waitBarrier_linux.cpp 与 PR #23756。"
+}

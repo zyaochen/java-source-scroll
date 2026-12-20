@@ -1,0 +1,63 @@
+{
+  "type": "log_tape",
+  "title": "每线程双轮询字段把安全点与栈水印并入单条比较",
+  "subtitle": "JavaThread::ThreadData（16 B）配合 8 KiB 双静态页，运行期零 mprotect 与零 TLB Shootdown",
+  "badge": "轮询剖面",
+  "width": 1280,
+  "panels": [
+    {
+      "label": "(a) 循环回边轮询（_polling_page）：C2 发射 testl rax, [poll]，仅切换指针指向 4 KiB 静态好/坏页",
+      "replicas": [
+        {
+          "label": "Disarmed",
+          "role": "正常运行",
+          "icon": "server",
+          "tone": "green",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "_polling_page", "state": "committed"},
+            {"idx": 2, "term": 0, "cmd": "-> good_page", "state": "committed"},
+            {"idx": 3, "term": 0, "cmd": "PROT_READ 命中", "state": "normal"},
+            {"idx": 4, "term": 0, "cmd": "无信号直通", "state": "normal"}
+          ]
+        },
+        {
+          "label": "Armed",
+          "role": "安全点/握手",
+          "icon": "bolt",
+          "tone": "red",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "_polling_page", "state": "conflict"},
+            {"idx": 2, "term": 0, "cmd": "-> bad_page", "state": "conflict"},
+            {"idx": 3, "term": 0, "cmd": "PROT_NONE 陷落", "state": "conflict"},
+            {"idx": 4, "term": 0, "cmd": "SEGV 进处理例程", "state": "normal"}
+          ]
+        }
+      ],
+      "callout": "SafepointMechanism 启动期一次分配 2*4 KiB 虚拟页，运行期永不调用 mprotect()"
+    },
+    {
+      "label": "(b) 方法返回轮询（_polling_word）：单条无符号 cmpptr rsp, [r15+offset]; ja slow_path 合一三态",
+      "replicas": [
+        {
+          "label": "三态编码",
+          "role": "JEP 312 + JEP 376",
+          "icon": "crown",
+          "tone": "blue",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "Disarmed: ~1", "state": "committed"},
+            {"idx": 2, "term": 0, "cmd": "rsp>~1 恒假", "state": "committed"},
+            {"idx": 3, "term": 0, "cmd": "Watermark sp_w", "state": "normal"},
+            {"idx": 4, "term": 0, "cmd": "rsp>sp_w 扫帧", "state": "normal"},
+            {"idx": 5, "term": 0, "cmd": "Armed: bit0=1", "state": "conflict"},
+            {"idx": 6, "term": 0, "cmd": "rsp>1 恒真停顿", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "Armed 最低位 poll_bit=1 最小、Disarmed 为 ~1 最大、栈水印为偶数地址居中，一条无符号比较覆盖三态"
+    }
+  ],
+  "note": "来源：OpenJDK 27 safepointMechanism.cpp:45-92 / macroAssembler_x86.cpp:2500-2510 / x86.ad:17225。"
+}

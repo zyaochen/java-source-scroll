@@ -1,0 +1,34 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "单线程终结器阻塞引发未决队列连锁内存滞留",
+  "subtitle": "pgjdbc #1360 故障拓扑：一个同步写套接字卡死全局 Finalizer 线程，拖垮全堆回收",
+  "badge": "故障拓扑",
+  "width": 1120,
+  "body_height": 460,
+  "nodes": [
+    {"id": "n1", "label": "业务线程池", "tag": "200 连接/秒泄漏", "angle": -90, "tone": "blue", "icon": "server"},
+    {"id": "n2", "label": "unfinalized", "tag": "全局双向强链", "angle": -18, "tone": "amber", "icon": "clock"},
+    {"id": "n3", "label": "Finalizer.queue", "tag": "全局唯一 FIFO", "angle": 54, "tone": "red", "icon": "crash"},
+    {"id": "n4", "label": "FinalizerThread", "tag": "pri=8 卡死 socketWrite0", "angle": 126, "tone": "red", "icon": "zzz"},
+    {"id": "n5", "label": "JVM 堆老年代", "tag": "60s 积压 2.93 GiB OOM", "angle": 198, "tone": "purple", "icon": "server"}
+  ],
+  "groups": [
+    {"label": "生产者与强引用滞留链", "members": ["n1", "n2", "n5"], "tone": "amber"},
+    {"label": "单线程消费瓶颈（全 JVM 共享）", "members": ["n3", "n4"], "tone": "red"}
+  ],
+  "edges": [
+    {"from": "n1", "to": "n2", "label": "构造注册 Finalizer", "tone": "blue", "curve": 12},
+    {"from": "n2", "to": "n3", "label": "GC Phase2 保活入队", "tone": "amber", "curve": 14},
+    {"from": "n3", "to": "n4", "label": "单线程串行 remove()", "tone": "red", "curve": -32},
+    {"from": "n4", "to": "n5", "label": "同步 I/O 阻塞致无法脱链", "tone": "red", "dashed": true, "curve": 16}
+  ],
+  "side_notes": [
+    {
+      "title": "两轮 GC + 单点阻塞",
+      "text": "每个可终结对象不仅多活一轮 GC，还共享唯一低优 FinalizerThread（优先级 MAX_PRIORITY-2）。任意一个 finalize() 阻塞网络或锁，全进程所有 Finalizer 节点（如 FileInputStream、PgConnection）同步积压直至堆 OOM。",
+      "tone": "red"
+    }
+  ],
+  "note": "来源：OpenJDK 27 Finalizer.java、pgjdbc #1360、PR #2847 与 calc/14.py。"
+}

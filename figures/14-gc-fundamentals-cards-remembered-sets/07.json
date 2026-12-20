@@ -1,0 +1,64 @@
+{
+  "type": "log_tape",
+  "title": "软引用LRU窗口随空闲堆从十六秒延至十三小时",
+  "subtitle": "C2 Server VM 使用 LRUMaxHeapPolicy：保留时长 = 空闲 MiB x SoftRefLRUPolicyMSPerMB",
+  "badge": "成本剖面",
+  "width": 1140,
+  "panels": [
+    {
+      "label": "(a) 默认 SoftRefLRUPolicyMSPerMB = 1000 ms/MiB：小堆频繁驱逐，大堆超长滞留",
+      "replicas": [
+        {
+          "label": "默认 1000ms/MB",
+          "role": "LRUMaxHeapPolicy",
+          "icon": "clock",
+          "tone": "red",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 16, "cmd": "余16MiB->16s", "state": "conflict"},
+            {"idx": 2, "term": 1024, "cmd": "余1GiB->17.1m", "state": "committed"},
+            {"idx": 3, "term": 4096, "cmd": "余4GiB->1.14h", "state": "committed"},
+            {"idx": 4, "term": 12288, "cmd": "余12GiB->3.41h", "state": "conflict"},
+            {"idx": 5, "term": 49152, "cmd": "余48GiB->13.65h", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "容器 256 MiB 堆仅余 16 MiB 时 16 s 即被淘汰重建；64 GiB 堆余 48 GiB 时僵尸软引用滞留 13.65 小时"
+    },
+    {
+      "label": "(b) 调优 SoftRefLRUPolicyMSPerMB = 50 或 1 ms/MiB：大堆回收窗口收拢至分钟或秒级",
+      "replicas": [
+        {
+          "label": "50 ms/MB",
+          "role": "平衡回收",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 1, "term": 16, "cmd": "余16MiB->0.8s", "state": "committed"},
+            {"idx": 2, "term": 1024, "cmd": "余1GiB->51.2s", "state": "committed"},
+            {"idx": 3, "term": 4096, "cmd": "余4GiB->3.41m", "state": "committed"},
+            {"idx": 4, "term": 12288, "cmd": "余12GiB->10.24m", "state": "committed"},
+            {"idx": 5, "term": 49152, "cmd": "余48GiB->40.96m", "state": "committed"}
+          ]
+        },
+        {
+          "label": "1 ms/MB",
+          "role": "大堆积极回收",
+          "icon": "crown",
+          "tone": "green",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 1, "term": 16, "cmd": "余16MiB->16ms", "state": "committed"},
+            {"idx": 2, "term": 1024, "cmd": "余1GiB->1.02s", "state": "committed"},
+            {"idx": 3, "term": 4096, "cmd": "余4GiB->4.10s", "state": "committed"},
+            {"idx": 4, "term": 12288, "cmd": "余12GiB->12.29s", "state": "committed"},
+            {"idx": 5, "term": 49152, "cmd": "余48GiB->49.15s", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "生产缓存优先选用带确定容量上限的显式缓存（如 Caffeine），避免将内存淘汰完全托付给 GC"
+    }
+  ],
+  "note": "来源：OpenJDK 27 referencePolicy.cpp、SoftReference.java、Quarkus #38860 与 calc/14.py。"
+}

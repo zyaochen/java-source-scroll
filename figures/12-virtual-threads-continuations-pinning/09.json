@@ -1,0 +1,40 @@
+{
+  "type": "quorum_ring",
+  "title": "十条载体全部被同步块钉死触发环状调度死锁",
+  "subtitle": "复原 HikariCP #2293（JDK 21，10 条载体）：9 条卡在 synchronized、1 条卡在日志锁，已唤醒持锁者无载体可挂",
+  "badge": "事故拓扑复原",
+  "width": 1260,
+  "body_height": 500,
+  "mode": "quorum",
+  "center_label": "ForkJoinPool 10 载体池",
+  "center_sub": "可用载体 = 0 / 10（全盘挂死）",
+  "nodes": [
+    {"id": "c1", "label": "载体 C1–C3", "tag": "卡 getConnection", "x": 0.20, "y": 0.24, "tone": "red", "icon": "crash"},
+    {"id": "c2", "label": "载体 C4–C6", "tag": "卡 synchronized", "x": 0.20, "y": 0.72, "tone": "red", "icon": "crash"},
+    {"id": "c3", "label": "载体 C7–C9", "tag": "卡 synchronized", "x": 0.50, "y": 0.84, "tone": "red", "icon": "crash"},
+    {"id": "c10", "label": "载体 C10", "tag": "持 sync 等日志锁", "x": 0.52, "y": 0.20, "tone": "amber", "icon": "clock"},
+    {"id": "vtu", "label": "未挂载 VT-X", "tag": "已获 ReentrantLock 许可", "x": 0.84, "y": 0.50, "tone": "blue", "icon": "zzz"}
+  ],
+  "groups": [
+    {"label": "9 条载体被 synchronized(this) 钉死", "members": ["c1", "c2", "c3"], "tone": "red"},
+    {"label": "第 10 条载体持 sync 且 parkOnCarrierThread", "members": ["c10"], "tone": "amber"}
+  ],
+  "edges": [
+    {"from": "c1", "to": "c10", "label": "等 C10 释放 HikariDataSource 锁", "tone": "red"},
+    {"from": "c10", "to": "vtu", "label": "等 VT-X 释放 Logback 非公平锁", "tone": "amber"},
+    {"from": "vtu", "to": "c3", "label": "等任意空闲载体挂载执行（无空位）", "tone": "blue", "dashed": true, "curve": 0.25}
+  ],
+  "side_notes": [
+    {
+      "title": "经典四要素闭环",
+      "text": "① C10 进 synchronized(this) 调 Logback；② 非公平 ReentrantLock 先唤醒已卸载的 VT-X；③ C1–C9 涌入 synchronized(this) 占满剩余载体；④ VT-X 永远等不到空闲载体，全盘冻结。",
+      "tone": "red"
+    },
+    {
+      "title": "JDK 24+ JEP 491 破局",
+      "text": "升级 JDK 24+/27 后，C1–C9 在 monitorenter 争锁与 C10 在 park 时全部自动 unmount，可用载体瞬间归还，VT-X 立即获得调度，环路彻底断开。",
+      "tone": "green"
+    }
+  ],
+  "note": "依据 brettwooldridge/HikariCP#2293（2025）线程转储与 JEP 491（JDK-8338383）机制复原。"
+}

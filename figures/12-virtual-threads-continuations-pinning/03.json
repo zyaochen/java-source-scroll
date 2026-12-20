@@ -1,0 +1,50 @@
+{
+  "type": "log_tape",
+  "title": "堆上栈块以头部锁栈与位图承载任意深度调用帧",
+  "subtitle": "OpenJDK 27 ContinuationEntry（48 B 载体栈）与 StackChunk 堆对象（48 B 头 + 栈体 + GC 位图）双层剖面",
+  "badge": "内存布局",
+  "width": 1310,
+  "panels": [
+    {
+      "label": "载体原生栈上的 ContinuationEntry 锚点（48 B，16 B 对齐）",
+      "replicas": [
+        {
+          "label": "enterSpecial 帧",
+          "role": "JavaThread::_cont_entry",
+          "tone": "blue",
+          "icon": "server",
+          "entries": [
+            {"idx": "0..7 B", "term": "ptr", "cmd": "_parent 链", "state": "normal"},
+            {"idx": "8..15 B", "term": "oop", "cmd": "_cont 续体", "state": "committed"},
+            {"idx": "16..23 B", "term": "oop", "cmd": "_chunk 尾块", "state": "committed"},
+            {"idx": "24..31 B", "term": "i32×2", "cmd": "_flags/_argsize", "state": "normal"},
+            {"idx": "32..39 B", "term": "ptr", "cmd": "fastpath 指针", "state": "normal"},
+            {"idx": "40..47 B", "term": "u32+pad", "cmd": "_pin_count", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "Continuation.pin() 仅递增 _pin_count；大于 0 时 freeze_internal() 立刻返回 freeze_pinned_cs(2)"
+    },
+    {
+      "label": "堆上 StackChunk 对象内存剖面（以 128 字 / 1,024 B 冻结栈为例，共 1,104 B）",
+      "replicas": [
+        {
+          "label": "StackChunk 堆对象",
+          "role": "InstanceStackChunkKlass",
+          "tone": "teal",
+          "icon": "bolt",
+          "entries": [
+            {"idx": "0..47 B", "term": "Header", "cmd": "8B头+sp/pc/flags", "state": "committed"},
+            {"idx": "start..", "term": "LockStack", "cmd": "0..8 锁 oop(≤64B)", "state": "normal"},
+            {"idx": "..sp", "term": "Free", "cmd": "空余区可复用", "state": "ghost"},
+            {"idx": "sp..bot", "term": "Frames", "cmd": "冻结编译/解释帧", "state": "committed"},
+            {"idx": "bot..end", "term": "Args", "cmd": "调用参数 argsize", "state": "normal"},
+            {"idx": "Tail 32B", "term": "Bitmap", "cmd": "GC 位图(2b/w)", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "G1 GC 将 _stack_chunk_max_size 设为半个 Region（如 4 MiB Region 限约 1,985.9 KiB），越界抛 Humongous StackOverflowError"
+    }
+  ],
+  "note": "源码核对 continuationEntry.hpp:74-97、stackChunkOop.hpp:58-65、continuationJavaClasses.hpp:73-81、instanceStackChunkKlass.inline.hpp:40-58 与 calc/12.py。"
+}

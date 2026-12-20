@@ -1,0 +1,62 @@
+{
+  "type": "matrix_diff",
+  "title": "JDK 27 中四类同步与本地边界的卸载能力对照",
+  "subtitle": "JEP 491 与 JDK-8369238 消除绝大多数 Java 阻塞 Pinning，但执行 clinit 与本地栈帧仍构成残留红线",
+  "badge": "Pinning 边界矩阵",
+  "width": 1280,
+  "name_col_title": "阻塞场景与源码路径",
+  "name_col_width": 250,
+  "columns": ["JDK 21 状态", "JDK 27 状态", "底层判定机制", "JFR VirtualThreadPinned 信号"],
+  "col_weights": [0.95, 1.0, 1.45, 1.35],
+  "rows": [
+    {
+      "name": "AQS / LockSupport / NIO",
+      "subtitle": "LockSupport.park()",
+      "badge": "全程卸载",
+      "tone": "green",
+      "cells": [
+        "可卸载（仅受外层同步块拖累）",
+        "全程可卸载，走快路径 freeze/thaw",
+        "Java 层直接分流 VirtualThread.park() -> doYield()",
+        "不触发事件（正常让出载体）"
+      ]
+    },
+    {
+      "name": "synchronized 与 Object.wait",
+      "subtitle": "objectMonitor.cpp / JEP 491",
+      "badge": "JDK 24+ 解除",
+      "tone": "blue",
+      "cells": [
+        "强制 Pinning，易引发载体耗尽死锁",
+        "持锁阻塞、竞争入锁与 wait 全部可卸载",
+        "LockStack 冻入 StackChunk；_owner 记 tid + try_preempt",
+        "不再触发（仅在 OOME 或过渡态兜底回退时触发）"
+      ]
+    },
+    {
+      "name": "等待他线程完成类初始化",
+      "subtitle": "instanceKlass.cpp / JDK-8369238",
+      "badge": "JDK 26+ 部分解除",
+      "tone": "amber",
+      "cells": [
+        "强制 Pinning（ObjectLocker 阻塞 VM 帧）",
+        "解释器 new/getstatic/putstatic/invokestatic 可卸载",
+        "at_preemptable_init() + chunk.at_klass_init 标记重放",
+        "反射/隐匿类/已编译路径仍报 Waited for initialization of ..."
+      ]
+    },
+    {
+      "name": "执行 clinit 本体与 JNI/FFM",
+      "subtitle": "NoPreemptMark / is_native_frame",
+      "badge": "残留 Pinning 红线",
+      "tone": "red",
+      "cells": [
+        "强制 Pinning，载体 OS 线程全程被占",
+        "仍强制 Pinning，JDK 27 不可卸载",
+        "clinit 持 NoPreemptMark；JNI/FFM 栈帧无 OopMap 报 freeze_pinned_native",
+        "报 VM call to <clinit> on stack 或 Native or VM frame on stack"
+      ]
+    }
+  ],
+  "note": "源码核对 OpenJDK 27 javaThread.cpp:2123-2147、instanceKlass.cpp:1277-1352、continuationFreezeThaw.cpp:927-944 与 PR #21565/#27802。"
+}

@@ -1,0 +1,61 @@
+{
+  "type": "matrix_diff",
+  "title": "四大收集器 TLAB 上限、循环剥离与临界区策略对照",
+  "subtitle": "OpenJDK 27（jdk-27.0.1.1-ga）源码核实的默认行为差异，直接决定 TTSP 与大对象慢路径边界",
+  "badge": "收集器对照",
+  "width": 1240,
+  "name_col_width": 176,
+  "name_col_title": "GC 收集器",
+  "columns": ["max_tlab_size() 上限", "LoopStripMiningIter 默认", "JNI Critical 钉住策略", "典型风险边界"],
+  "rows": [
+    {
+      "name": "G1 GC",
+      "subtitle": "默认服务端收集器",
+      "badge": "均衡主力",
+      "tone": "blue",
+      "cells": [
+        "RegionSize / 2（16 MiB Region -> 8 MiB）",
+        "1000（UseCountedLoopSafepoints=true）",
+        "JEP 423 Region Pinning（无 GCLocker）",
+        "大于 50% Region 走 Humongous 绕开 TLAB"
+      ]
+    },
+    {
+      "name": "Generational ZGC",
+      "subtitle": "亚毫秒低延迟",
+      "badge": "低尾延迟",
+      "tone": "green",
+      "cells": [
+        "固定 256 KiB（2 MiB Small ZPage / 8）",
+        "1000（UseCountedLoopSafepoints=true）",
+        "ZJNICritical 仅延后局部转移阶段",
+        "中大对象（>256 KiB）直接绕开 TLAB 分配"
+      ]
+    },
+    {
+      "name": "Shenandoah",
+      "subtitle": "并发整理收集器",
+      "badge": "低尾延迟",
+      "tone": "teal",
+      "cells": [
+        "max(Region/32, 256 KiB)（32 MiB -> 1 MiB）",
+        "1000（UseCountedLoopSafepoints=true）",
+        "Region Pinning（无 GCLocker 全局冻结）",
+        "开启 RegionSampling 时 PerfData 扩至 2 MiB"
+      ]
+    },
+    {
+      "name": "Parallel / Serial",
+      "subtitle": "纯吞吐 / 小堆",
+      "badge": "TTSP 易踩坑",
+      "tone": "red",
+      "cells": [
+        "约 8.00 GiB（受 int[MAX_VALUE] 填充上限约束）",
+        "0（UseCountedLoopSafepoints=false）",
+        "仍走 GCLocker Dekker 锁阻塞全部 GC",
+        "长 int 循环 150 ms TTSP + JNI 临界区阻塞 GC"
+      ]
+    }
+  ],
+  "note": "来源：OpenJDK 27 g1Arguments.cpp / zArguments.cpp / shenandoahArguments.cpp / parallelScavengeHeap.cpp 与 calc/13.py。"
+}

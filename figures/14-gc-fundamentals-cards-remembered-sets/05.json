@@ -1,0 +1,29 @@
+{
+  "type": "spacetime",
+  "title": "四类引用从发现队列经待处理表到入队全链路",
+  "subtitle": "GC 按 Soft/Weak/Final/Phantom 三阶段裁剪并挂载 pendingList，再由守护线程分发",
+  "badge": "引用处理时序",
+  "width": 1160,
+  "lane_height": 94,
+  "nodes": [
+    {"id": "scan", "label": "GC 标记扫描", "role": "InstanceRefKlass", "tone": "blue", "icon": "server"},
+    {"id": "rp", "label": "ReferenceProcessor", "role": "4xN DiscoveredList", "tone": "purple", "icon": "clock"},
+    {"id": "pl", "label": "VM PendingList", "role": "Heap_lock 保护链表", "tone": "amber", "icon": "crown"},
+    {"id": "rh", "label": "ReferenceHandler", "role": "MAX_PRIORITY 守护线程", "tone": "green", "icon": "server"}
+  ],
+  "events": [
+    {"node": "rp", "t": 3.5, "t2": 4.8, "kind": "gc_pause", "label": "Phase1: Soft/Weak/Final", "pos": "above", "tone": "blue"},
+    {"node": "rp", "t": 5.1, "t2": 6.1, "kind": "gc_pause", "label": "Phase2: Final 保活闭包", "pos": "above", "tone": "red"},
+    {"node": "rp", "t": 6.4, "t2": 7.3, "kind": "gc_pause", "label": "Phase3: Phantom 清理", "pos": "above", "tone": "purple"}
+  ],
+  "messages": [
+    {"from": "scan", "to": "rp", "t1": 1.0, "t2": 2.4, "label": "discover_reference 写 discovered", "mono": true, "tone": "blue"},
+    {"from": "rp", "to": "pl", "t1": 7.4, "t2": 8.2, "label": "swap_reference_pending_list", "mono": true, "tone": "amber"},
+    {"from": "pl", "to": "rh", "t1": 8.4, "t2": 9.1, "label": "getAndClear + notify", "mono": true, "tone": "green"},
+    {"from": "rh", "to": "rh", "t1": 9.2, "t2": 9.8, "label": "q.enqueue(ref) 入业务队列", "tone": "green"}
+  ],
+  "callouts": [
+    {"node": "rp", "t": 5.6, "text": "Phase2 为 FinalReference 设 next=this 并递归标活引用子树，因而终结对象至少活过两轮 GC。", "side": "bottom", "tone": "red"}
+  ],
+  "note": "来源：OpenJDK 27 instanceRefKlass.inline.hpp、referenceProcessor.cpp、jvm.cpp 与 Reference.java。"
+}

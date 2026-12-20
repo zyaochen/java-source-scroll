@@ -1,0 +1,25 @@
+{
+  "type": "decision_tree",
+  "title": "释放外部资源与缓存时引用类型选型决策树",
+  "subtitle": "按资源类型与生命周期确定性逐层筛选，彻底绕开 Finalizer 与失控 SoftReference",
+  "badge": "选型决策",
+  "width": 1240,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "目标是释放原生资源（FD / 堆外内存 / 连接）？"},
+    {"id": "q2", "kind": "question", "label": "业务代码能否在确定作用域内显式关闭？"},
+    {"id": "o_twr", "kind": "recommend", "label": "try-with-resources + AutoCloseable", "detail": "确定性即时释放，零 GC 周期延迟，作为所有原生资源首选", "tone": "green"},
+    {"id": "o_cleaner", "kind": "recommend", "label": "AutoCloseable + java.lang.ref.Cleaner 兜底", "detail": "基于 PhantomReference，静态 State 不捕获外层对象，close() 幂等注销", "tone": "blue"},
+    {"id": "q3", "kind": "question", "label": "内存缓存是否需要可预测容量上限与命中率？"},
+    {"id": "o_cache", "kind": "recommend", "label": "显式有界缓存（如 Caffeine / WeakHashMap 仅作元数据）", "detail": "按条数或字节精确驱逐；仅做对象元数据映射时用 WeakReference + refersTo", "tone": "blue"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：覆写 finalize() 或拿 SoftReference 当主力缓存", "detail": "JEP 421 已终结弃用 finalize()；SoftReference 跨堆行为不可预测且拖慢引用处理", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "q2", "label": "是（外部资源）", "tone": "green"},
+    {"from": "q1", "to": "q3", "label": "否（堆内缓存/映射）", "tone": "blue"},
+    {"from": "q2", "to": "o_twr", "label": "能确定关闭", "tone": "green"},
+    {"from": "q2", "to": "o_cleaner", "label": "需防泄漏兜底", "tone": "blue"},
+    {"from": "q3", "to": "o_cache", "label": "需要确定边界", "tone": "blue"},
+    {"from": "o_cleaner", "to": "warn", "label": "禁用旧机制", "tone": "red"}
+  ],
+  "note": "来源：OpenJDK 27 Cleaner.java、Finalizer.java、JEP 421 与 Reference.refersTo（PR #498）。"
+}

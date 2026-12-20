@@ -1,0 +1,64 @@
+{
+  "type": "log_tape",
+  "title": "五一二字节卡表与三十二KiB伪共享缓存行布局",
+  "subtitle": "右移 9 位映射 1 B 卡槽，64 个相邻卡槽挤在同一 64 B CPU 缓存行内",
+  "badge": "内存剖面",
+  "width": 1140,
+  "panels": [
+    {
+      "label": "(a) 默认无条件写屏障：不同线程写同一 32 KiB 堆扇区，反复抢占同一 64 B 卡表缓存行",
+      "replicas": [
+        {
+          "label": "Heap 32 KiB",
+          "role": "64 张 512 B 卡",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 0, "term": 0, "cmd": "Card 0 (512B)", "state": "committed"},
+            {"idx": 1, "term": 0, "cmd": "Card 1 (T1写)", "state": "conflict"},
+            {"idx": 2, "term": 0, "cmd": "Card 2 (512B)", "state": "committed"},
+            {"idx": 3, "term": 0, "cmd": "Card 3 (T2写)", "state": "conflict"},
+            {"idx": 63, "term": 0, "cmd": "Card 63", "state": "committed"}
+          ]
+        },
+        {
+          "label": "CardTable 64 B",
+          "role": "单一 MESI 缓存行",
+          "icon": "crash",
+          "tone": "red",
+          "commit_idx": 0,
+          "entries": [
+            {"idx": 0, "term": 0, "cmd": "0xFF Clean", "state": "committed"},
+            {"idx": 1, "term": 0, "cmd": "0x00 Dirty", "state": "conflict"},
+            {"idx": 2, "term": 0, "cmd": "0xFF Clean", "state": "committed"},
+            {"idx": 3, "term": 0, "cmd": "0x00 Dirty", "state": "conflict"},
+            {"idx": 63, "term": 0, "cmd": "0xFF Clean", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "card_addr = _byte_map_base + (oop >> 9)；无条件 movb $0 致 64 核高频 RFO 写失效（2.86 GiB/s）"
+    },
+    {
+      "label": "(b) 开启 UseCondCardMark（JDK 27 G1 默认）：先 cmpb 判脏，已脏即跳过写指令",
+      "replicas": [
+        {
+          "label": "CardTable 64 B",
+          "role": "Shared 只读命中",
+          "icon": "crown",
+          "tone": "green",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 0, "term": 1, "cmd": "0xFF Clean", "state": "committed"},
+            {"idx": 1, "term": 1, "cmd": "0x00 跳过写", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "0xFF Clean", "state": "committed"},
+            {"idx": 3, "term": 1, "cmd": "0x00 跳过写", "state": "committed"},
+            {"idx": 63, "term": 1, "cmd": "0xFF Clean", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "99.5% 已脏场景下缓存行保持 Shared 状态，写流量由 2.86 GiB/s 降至 14.65 MiB/s（降幅 200 倍）"
+    }
+  ],
+  "note": "来源：OpenJDK 27 cardTable.hpp、cardTableBarrierSetAssembler_x86.cpp、g1Arguments.cpp 与 calc/14.py。"
+}

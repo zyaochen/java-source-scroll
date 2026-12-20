@@ -1,0 +1,32 @@
+{
+  "type": "spacetime",
+  "title": "冻结沿快慢路径复制栈帧并在解冻时借返回屏障懒恢复",
+  "subtitle": "OpenJDK 27 continuationFreezeThaw.cpp 将热路径摊销压至 100–150 ns，仅在方法返回越界时按需增量解冻",
+  "badge": "Freeze / Thaw 时序",
+  "width": 1260,
+  "lane_height": 112,
+  "nodes": [
+    {"id": "vt", "label": "虚拟线程 Java 帧", "role": "运行于载体栈", "tone": "blue", "icon": "bolt"},
+    {"id": "entry", "label": "enterSpecial / 屏障", "role": "ContinuationEntry", "tone": "teal"},
+    {"id": "freeze", "label": "Freeze / Thaw 引擎", "role": "continuationFreezeThaw", "tone": "purple", "icon": "server"},
+    {"id": "chunk", "label": "堆上 StackChunk", "role": "Young Gen / TLAB", "tone": "amber"}
+  ],
+  "messages": [
+    {"from": "vt", "to": "freeze", "t1": 0.8, "t2": 1.3, "label": "1. doYield() 查 _pin_count 与 cont_fastpath", "tone": "blue"},
+    {"from": "freeze", "to": "chunk", "t1": 1.6, "t2": 2.2, "label": "2. 快路径整段 memcpy 编译帧 + 复制 LockStack (≤64B)", "tone": "purple"},
+    {"from": "freeze", "to": "entry", "t1": 2.5, "t2": 3.0, "label": "3. unwind_frames() 重置锚点并直接返回 enterSpecial", "tone": "teal"},
+    {"from": "entry", "to": "freeze", "t1": 4.2, "t2": 4.8, "label": "4. 重新调度 mount -> prepare_thaw() 检查栈溢出", "tone": "green"},
+    {"from": "chunk", "to": "freeze", "t1": 5.1, "t2": 5.7, "label": "5. thaw_fast() 仅解冻顶层 1–2 帧 + 恢复 LockStack", "tone": "amber"},
+    {"from": "freeze", "to": "vt", "t1": 6.0, "t2": 6.5, "label": "6. 底帧返回地址改为 cont_returnBarrier 后恢复执行", "tone": "blue"},
+    {"from": "vt", "to": "entry", "t1": 7.1, "t2": 7.7, "label": "7. 顶帧 ret 踩中返回屏障 -> 按需再解冻下一调用帧", "tone": "teal", "dashed": true}
+  ],
+  "events": [
+    {"node": "chunk", "t": 2.3, "t2": 4.1, "label": "已卸载：GC 扫描可能置 FLAG_GC_MODE，下次解冻转慢路径", "tone": "amber", "kind": "gc_pause"},
+    {"node": "freeze", "t": 5.8, "label": "快路径往返约 240 ns（10万次/秒仅占单核 2.4% CPU）", "tone": "green", "kind": "commit", "pos": "above"}
+  ],
+  "callouts": [
+    {"node": "freeze", "t": 1.4, "text": "遇解释帧/GC屏障/抢占进入 freeze_slow() 逐帧相对化指针", "side": "top", "tone": "amber"},
+    {"node": "vt", "t": 7.8, "text": "懒解冻避免深调用栈在高频短 I/O 时整栈反复搬运", "side": "bottom", "tone": "green"}
+  ],
+  "note": "源码核对 OpenJDK 27 continuationFreezeThaw.cpp:101、553-559、653-854、1862-1935、2132-2277 与 calc/12.py。"
+}

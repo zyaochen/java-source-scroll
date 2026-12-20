@@ -1,0 +1,29 @@
+{
+  "type": "spacetime",
+  "title": "SATB写前屏障记录旧值并靠TAMS标活新对象",
+  "subtitle": "并发标记期间覆盖引用前先压入线程局部 8 KiB 缓冲，满槽过滤后再决定是否交全局栈",
+  "badge": "SATB 时序",
+  "width": 1140,
+  "lane_height": 94,
+  "nodes": [
+    {"id": "mut", "label": "业务线程", "role": "执行 obj.f = newVal", "tone": "blue", "icon": "server"},
+    {"id": "buf", "label": "SATBMarkQueue", "role": "每线程 1024 槽", "tone": "amber", "icon": "clock"},
+    {"id": "qset", "label": "SATBMarkQueueSet", "role": "全局无锁栈 _list", "tone": "purple", "icon": "crown"},
+    {"id": "gc", "label": "并发标记线程", "role": "G1CMTask + TAMS", "tone": "green", "icon": "server"}
+  ],
+  "events": [
+    {"node": "gc", "t": 1.0, "t2": 2.0, "kind": "gc_pause", "label": "STW 设 TAMS & active=1", "pos": "above", "tone": "purple"},
+    {"node": "buf", "t": 5.6, "kind": "dot", "label": "index==0 触发 filter", "tone": "amber"},
+    {"node": "gc", "t": 8.8, "t2": 9.8, "kind": "gc_pause", "label": "Remark 排空残余缓冲", "pos": "above", "tone": "green"}
+  ],
+  "messages": [
+    {"from": "mut", "to": "buf", "t1": 2.5, "t2": 3.5, "label": "pre_val != null 倒序入槽", "mono": true, "tone": "blue"},
+    {"from": "mut", "to": "mut", "t1": 3.7, "t2": 4.4, "label": "实际写入 newVal", "tone": "slate"},
+    {"from": "buf", "to": "qset", "t1": 6.0, "t2": 7.0, "label": "剩余>=615条则提交(index<410)", "tone": "amber"},
+    {"from": "qset", "to": "gc", "t1": 7.3, "t2": 8.3, "label": "pop 缓冲并标活 < TAMS 对象", "tone": "green"}
+  ],
+  "callouts": [
+    {"node": "buf", "t": 5.6, "text": "过滤规则：丢弃 addr >= TAMS（标记后新分配隐式存活）与已标记对象；剩余 <= 614 原地复用缓冲。", "side": "bottom", "tone": "amber"}
+  ],
+  "note": "来源：OpenJDK 27 g1BarrierSetAssembler_x86.cpp、satbMarkQueue.cpp、g1SATBMarkQueueSet.cpp 与 calc/14.py。"
+}

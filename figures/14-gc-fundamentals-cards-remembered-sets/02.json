@@ -1,0 +1,27 @@
+{
+  "type": "state_machine",
+  "title": "三色并发标记漏标两条件与两种破坏写屏障",
+  "subtitle": "仅当「黑指白」与「灰断白」同时成立才发生漏标，破坏任一条件即保安全",
+  "badge": "三色状态机",
+  "width": 1120,
+  "row_height": 175,
+  "states": [
+    {"id": "white", "label": "白色（White）", "sub": "尚未访问；标记结束仍白即判死", "row": 0, "col": 0, "tone": "slate", "icon": "server"},
+    {"id": "grey", "label": "灰色（Grey）", "sub": "自身已标活，子引用待扫描出栈", "row": 0, "col": 1, "tone": "amber", "icon": "clock"},
+    {"id": "black", "label": "黑色（Black）", "sub": "自身与全部子引用均已扫描完毕", "row": 0, "col": 2, "tone": "blue", "icon": "crown"},
+    {"id": "lost", "label": "漏标（误回收）", "sub": "黑->白新增且灰->白全断，活对象仍白", "row": 1, "col": 1, "tone": "red", "icon": "crash"}
+  ],
+  "transitions": [
+    {"from": "white", "to": "grey", "label": "根扫描或 SATB/IU 染灰", "tone": "green", "curve": -20},
+    {"from": "grey", "to": "black", "label": "全部子引用入标记栈", "tone": "blue", "curve": -20},
+    {"from": "black", "to": "grey", "label": "Incremental Update 写后染灰", "tone": "amber", "curve": 45, "style": "dashed"},
+    {"from": "white", "to": "lost", "label": "两充要条件同时触发", "tone": "red", "curve": 24},
+    {"from": "grey", "to": "lost", "label": "删除灰->白唯一路径", "tone": "red", "style": "dashed", "curve": 0}
+  ],
+  "guards_title": "并发标记正确性两大不变式（破坏漏标任一充要条件）",
+  "guards": [
+    "强三色不变式（Incremental Update，原 CMS）：写后屏障拦截「黑->白」新建，将黑或白重新染灰",
+    "弱三色不变式（SATB，G1 / Shenandoah）：写前屏障拦截「灰/白->白」删除，旧值入队保快照存活"
+  ],
+  "note": "来源：Dijkstra 1978、Yuasa 1990 与 OpenJDK 27 satbMarkQueue.cpp。"
+}

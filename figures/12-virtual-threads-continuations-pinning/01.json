@@ -1,0 +1,59 @@
+{
+  "type": "evolution_chain",
+  "title": "虚拟线程自 JDK 19 至 JDK 27 逐项卸除载体绑定",
+  "subtitle": "从 Project Loom 预览到 JEP 491 无 Pinning 同步器、JEP 506 作用域值与 JDK 26/27 类初始化抢占",
+  "badge": "演进全景",
+  "width": 1260,
+  "cols": 3,
+  "steps": [
+    {
+      "era": "JDK 19–21 奠基期",
+      "title": "JEP 425/436/444 虚拟线程转正",
+      "problem": "传统 1:1 平台线程单栈预留 1 MiB 虚拟内存与 72 KiB RSS，百万并发难以承受",
+      "breakthrough": "引入 M:N 调度、FIFO ForkJoinPool 载体与堆上 StackChunk 冻结解冻",
+      "new_pain": "synchronized 仍将 ObjectMonitor 绑死载体线程，阻塞即触发 Pinning",
+      "tone": "slate"
+    },
+    {
+      "era": "JDK 24–25 破局期",
+      "title": "JEP 491 去 Pinning + JEP 506 作用域值",
+      "problem": "大量存量框架的 synchronized 引发载体耗尽死锁，ThreadLocal 随百万并发线性膨胀",
+      "breakthrough": "监视器改按 tid 持锁并冻结 LockStack；ScopedValue 正式转正实现零拷贝继承",
+      "new_pain": "移除 jdk.tracePinnedThreads 开关；连续定时 wait 暴露 JDK-8373120 竞态",
+      "tone": "blue"
+    },
+    {
+      "era": "JDK 26–27 收口期",
+      "title": "类初始化等待可卸载 + 8 B 紧凑头协同",
+      "problem": "等待他线程执行 clinit 仍钉死载体，且高频虚拟线程放大对象头堆开销",
+      "breakthrough": "JDK-8369238 放行四类字节码等待卸载；JDK-8373120 修复挂死；8 B 头每线程省 32 B",
+      "new_pain": "执行 clinit 本体、JNI 与 FFM 本地帧仍不可卸载，须靠 JFR 与有界池隔离",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "同步与阻塞治理线",
+      "detail": "Java 同步与 I/O 全量卸载；仅 JNI/FFM 阻塞与 clinit 内部阻塞须隔离与 JFR 监控",
+      "tone": "teal"
+    },
+    {
+      "title": "上下文与内存治理线",
+      "detail": "淘汰 ThreadLocal 池化与大缓冲缓存，迁往 ScopedValue 与无线程局部并发池",
+      "tone": "amber"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "源码基线",
+      "text": "核对 OpenJDK 27 (jdk-27.0.1.1-ga)：VirtualThread.java、continuationFreezeThaw.cpp、objectMonitor.cpp 与 ScopedValue.java。",
+      "tone": "blue"
+    },
+    {
+      "title": "规模收益",
+      "text": "单挂起虚拟线程约 1,344 B（calc/12.py），100 万并发仅占约 1.25 GiB 堆，相比平台线程 72 KiB RSS 压缩 54.86 倍。",
+      "tone": "green"
+    }
+  ],
+  "note": "来源：JEP 425/436/444/491/506、JDK-8338383（PR #21565）、JDK-8369238（PR #27802）、JDK-8373120（PR #29255）与 calc/12.py。"
+}

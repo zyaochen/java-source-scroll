@@ -1,0 +1,49 @@
+{
+  "type": "matrix_diff",
+  "title": "SATB增量更新与读屏障三种并发标记路线对照",
+  "subtitle": "拦截点决定浮动垃圾比例、Remark 停顿长度与业务线程屏障开销",
+  "badge": "路线对照",
+  "width": 1160,
+  "name_col_width": 188,
+  "name_col_title": "并发标记路线",
+  "columns": ["拦截时机与不变式", "Remark 停顿成本", "主要代价与缺陷", "OpenJDK 27 代表"],
+  "rows": [
+    {
+      "name": "SATB（快照）",
+      "subtitle": "Pre-Write Barrier",
+      "badge": "JDK 27 主力",
+      "tone": "blue",
+      "cells": [
+        "写前拦截旧值；维护弱三色不变式 + TAMS 隐式标活",
+        "短：仅排空 SATB 队列，无须重扫全部老年代脏卡",
+        "周期内死亡对象与新分配对象变浮动垃圾，推迟至下轮回收",
+        "G1 GC、Shenandoah GC"
+      ]
+    },
+    {
+      "name": "Incremental Update",
+      "subtitle": "Post-Write Barrier",
+      "badge": "历史退役",
+      "tone": "amber",
+      "cells": [
+        "写后拦截新值；维护强三色不变式（黑->白重染灰）",
+        "长：并发写不断弄脏老年代卡，Remark 需重扫脏卡与根",
+        "易因 Remark 停顿失控与老年代碎片触发 Serial Full GC",
+        "CMS（JEP 363 于 JDK 14 移除）"
+      ]
+    },
+    {
+      "name": "读屏障 / 染色指针",
+      "subtitle": "Load Barrier",
+      "badge": "低延迟",
+      "tone": "green",
+      "cells": [
+        "读引用时检测指针颜色位或转发态，快慢路径自愈标记",
+        "亚毫秒：标记与转移均并发，安全点仅同步极小根集",
+        "读多写少场景读屏障指令密度高，需额外虚拟地址或元数据位",
+        "分代 ZGC（JEP 474/490）"
+      ]
+    }
+  ],
+  "note": "来源：OpenJDK 27 satbMarkQueue.cpp、JEP 363、JEP 522 与 Yuasa 1990 / Dijkstra 1978。"
+}

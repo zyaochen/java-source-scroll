@@ -1,0 +1,27 @@
+{
+  "type": "decision_tree",
+  "title": "对象分配按残余空间与浪费阈值分流快慢路径",
+  "subtitle": "MemAllocator::mem_allocate 在指针碰撞、采样复位、慢路径棘轮与 16× 弹性补货间的决策链",
+  "badge": "分配决策",
+  "width": 1200,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "TLAB 快路径：_top + size <= _end？"},
+    {"id": "ok_fast", "kind": "recommend", "label": "5 指令指针碰撞返回", "detail": "x86-64 无锁写回 _top，零原子指令（约 2.5 ns）", "tone": "green"},
+    {"id": "q2", "kind": "question", "label": "命中 JEP 331 采样点？复位 _end=_allocation_end 后可放下？"},
+    {"id": "ok_sample", "kind": "recommend", "label": "原地分配并触发 JVMTI 采样", "detail": "notify_allocation_jvmti_sampler 记录栈并重设下一采样点", "tone": "blue"},
+    {"id": "q3", "kind": "question", "label": "剩余空间 free() > _refill_waste_limit（初始 1/64）？"},
+    {"id": "slow_out", "kind": "recommend", "label": "保留当前 TLAB，走堆外共享慢路径", "detail": "record_slow_allocation 令浪费上限 +4 字（32 B），防卡死慢路径", "tone": "amber"},
+    {"id": "refill", "kind": "recommend", "label": "废弃旧 TLAB 并申请新块（含 16× 助推）", "detail": "填 dummy 保持可解析；若 _num_refills > 50 则按每 8 次翻倍至多 16×", "tone": "blue"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：盲目关闭 UseTLAB 或固定过大 TLABSize", "detail": "关 TLAB 退化全局 CAS 竞争（64 核上限降逾 68%）；过大 TLAB 推高 GC 尾浪费", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "ok_fast", "label": "是（>99% 热对象）", "tone": "green"},
+    {"from": "q1", "to": "q2", "label": "否（进慢路径）", "tone": "amber"},
+    {"from": "q2", "to": "ok_sample", "label": "是（假满）", "tone": "blue"},
+    {"from": "q2", "to": "q3", "label": "否（真不足）", "tone": "amber"},
+    {"from": "q3", "to": "slow_out", "label": "是（剩余太多不舍弃）", "tone": "amber"},
+    {"from": "q3", "to": "refill", "label": "否（<= 1/64 可废弃）", "tone": "blue"},
+    {"from": "slow_out", "to": "warn", "label": "错误调参警示", "tone": "red"}
+  ],
+  "note": "来源：OpenJDK 27 memAllocator.cpp:252-347 / threadLocalAllocBuffer.inline.hpp:54-105 与 calc/13.py。"
+}

@@ -1,0 +1,31 @@
+{
+  "type": "spacetime",
+  "title": "监视器改按虚拟线程编号持锁并由专用唤醒线程派发",
+  "subtitle": "JEP 491 在 OpenJDK 27 中的核心协议：_owner 存 thread_id、争锁时 try_preempt 卸载、释锁经无锁队列唤醒",
+  "badge": "JEP 491 协议",
+  "width": 1280,
+  "lane_height": 112,
+  "nodes": [
+    {"id": "vta", "label": "VT-A (持锁者)", "role": "_owner = tid(A)", "tone": "blue", "icon": "bolt"},
+    {"id": "vtb", "label": "VT-B (争锁者)", "role": "载体 C2 挂载", "tone": "purple", "icon": "server"},
+    {"id": "om", "label": "ObjectMonitor", "role": "216 B + _entry_list", "tone": "amber"},
+    {"id": "unb", "label": "VirtualThread-unblocker", "role": "常驻守护平台线程", "tone": "green", "icon": "clock"}
+  ],
+  "messages": [
+    {"from": "vta", "to": "om", "t1": 0.7, "t2": 1.2, "label": "1. 持锁后遇 I/O 卸载：_owner 保持 tid(A) 不随载体清除", "tone": "blue"},
+    {"from": "vtb", "to": "om", "t1": 1.7, "t2": 2.2, "label": "2. VT-B monitorenter 失败 -> Continuation::try_preempt()", "tone": "purple"},
+    {"from": "vtb", "to": "om", "t1": 2.5, "t2": 3.1, "label": "3. vthread_monitor_enter() 堆分配 ObjectWaiter(64B) 入队并卸载", "tone": "purple"},
+    {"from": "vta", "to": "om", "t1": 4.3, "t2": 4.8, "label": "4. VT-A 在任意载体重新挂载并 exit() 释放 _owner", "tone": "blue"},
+    {"from": "om", "to": "unb", "t1": 5.1, "t2": 5.7, "label": "5. CAS 挂入 _vthread_list_head 并 unpark 唤醒线程", "tone": "amber"},
+    {"from": "unb", "to": "vtb", "t1": 6.0, "t2": 6.6, "label": "6. takeVirtualThreadListToUnblock() -> unblock() 提交 FJP", "tone": "green"},
+    {"from": "vtb", "to": "om", "t1": 6.9, "t2": 7.5, "label": "7. thaw_slow() 调 resume_operation() 抢锁，失败则再次卸载", "tone": "teal"}
+  ],
+  "events": [
+    {"node": "vtb", "t": 3.2, "t2": 5.9, "label": "状态 BLOCKED(13)，载体 C2 立即服务其他虚拟线程", "tone": "green", "kind": "commit", "pos": "below"},
+    {"node": "om", "t": 4.9, "label": "JVM_SetCurrentThread 挂载即刷新 _monitor_owner_id", "tone": "blue", "kind": "dot", "pos": "above"}
+  ],
+  "callouts": [
+    {"node": "unb", "t": 6.4, "text": "避免在 monitorexit 临界热路径直接执行 Java 调度器提交", "side": "bottom", "tone": "amber"}
+  ],
+  "note": "源码核对 OpenJDK 27 objectMonitor.cpp:539-584、1132-1225、1610-1637，jvm.cpp:2876-2885，VirtualThread.java:1415-1444。"
+}

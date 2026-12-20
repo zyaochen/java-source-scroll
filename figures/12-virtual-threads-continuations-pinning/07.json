@@ -1,0 +1,62 @@
+{
+  "type": "matrix_diff",
+  "title": "线程局部变量随百万并发膨胀而作用域值零拷贝共享",
+  "subtitle": "以每线程 4 个局部槽（含 16 KiB 编解码缓冲）建模，对比 ThreadLocal 与 JEP 506 ScopedValue 堆账本",
+  "badge": "上下文成本对照",
+  "width": 1280,
+  "name_col_title": "上下文载体机制",
+  "name_col_width": 240,
+  "columns": ["单线程元开销", "10 万并发堆占用", "100 万并发堆占用", "子线程继承与生命周期特性"],
+  "col_weights": [1.1, 1.0, 1.05, 1.55],
+  "rows": [
+    {
+      "name": "ThreadLocal（池化缓存）",
+      "subtitle": "ThreadLocalMap (容量 16)",
+      "badge": "高风险膨胀",
+      "tone": "red",
+      "cells": [
+        "232 B 哈希表 + 18,688 B 载荷 = 18,920 B",
+        "1.76 GiB（仅表结构 22.13 MiB）",
+        "17.62 GiB（击穿 16 GiB 堆触发 OOM）",
+        "无界生命周期，短命虚拟线程零复用；须显式 remove()"
+      ]
+    },
+    {
+      "name": "InheritableThreadLocal",
+      "subtitle": "createInheritedMap()",
+      "badge": "建线程深拷贝",
+      "tone": "amber",
+      "cells": [
+        "每派生子线程完整复制父表 Entry[]",
+        "≥ 1.76 GiB + 派生期 O(N) 拷贝尖峰",
+        "≥ 17.62 GiB，结构化并发扇出线性放大",
+        "父子可变状态易串扰，JEP 444 明确不建议用于百万虚拟线程"
+      ]
+    },
+    {
+      "name": "ScopedValue（保留缓存）",
+      "subtitle": "默认 cacheSize=16",
+      "badge": "推荐默认",
+      "tone": "blue",
+      "cells": [
+        "绑定 48 B + 缓存数组 Object[32] 144 B",
+        "13.73 MiB（压缩 131.39 倍）",
+        "137.33 MiB（可调 cacheSize=4 降至 45.78 MiB）",
+        "词法作用域自动解绑；StructuredTaskScope 子线程 O(1) 共享指针"
+      ]
+    },
+    {
+      "name": "ScopedValue（卸缓存模式）",
+      "subtitle": "preserveScopedValueCache=false",
+      "badge": "极省堆方案",
+      "tone": "green",
+      "cells": [
+        "挂起时置空缓存数组，堆保留 0 B",
+        "0 MiB（仅活跃载体瞬态分配缓存）",
+        "0 MiB（百万长连接 SSE/推送首选）",
+        "恢复后首次 get() 查 Snapshot 位掩码并重建缓存，以极小 CPU 换内存"
+      ]
+    }
+  ],
+  "note": "源码核对 ThreadLocal.java:358-404、ScopedValue.java:258-888、Continuation.java:53-54 与 calc/12.py（OpenJDK 27 8 B 紧凑头）。"
+}

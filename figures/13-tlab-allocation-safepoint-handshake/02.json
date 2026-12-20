@@ -1,0 +1,52 @@
+{
+  "type": "log_tape",
+  "title": "TLAB 五指针把采样陷阱与可解析尾留彻底解耦",
+  "subtitle": "对照 OpenJDK 27 默认紧凑头（尾留 0 B）与传统头（尾留 16 B）的 TLAB 内存槽位",
+  "badge": "内存剖面",
+  "width": 1200,
+  "panels": [
+    {
+      "label": "(a) OpenJDK 27 默认（UseCompactObjectHeaders=true）：alignment_reserve = 0 B，_end 独立承担 JEP 331 采样水位",
+      "replicas": [
+        {
+          "label": "TLAB 布局",
+          "role": "1,310.72 KiB 稳态",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "_start 已分配", "state": "committed"},
+            {"idx": 2, "term": 0, "cmd": "obj #1..N", "state": "committed"},
+            {"idx": 3, "term": 0, "cmd": "_top 指针碰撞", "state": "committed"},
+            {"idx": 4, "term": 0, "cmd": "待分配空闲区", "state": "normal"},
+            {"idx": 5, "term": 0, "cmd": "_end 采样点", "state": "conflict"},
+            {"idx": 6, "term": 0, "cmd": "_allocation_end=hard_end", "state": "normal"}
+          ]
+        }
+      ],
+      "callout": "x86-64 快路径仅读 _top 与 _end（5 指令）；紧凑头 8 B 等于 MinObjAlignment，尾留 alignment_reserve 缩为 0 B"
+    },
+    {
+      "label": "(b) 传统 12/16 B 对象头退役场景：剩余空间写入 Filler 占位对象，保证堆可解析",
+      "replicas": [
+        {
+          "label": "退役与填充",
+          "role": "Legacy 尾留 16 B",
+          "icon": "bolt",
+          "tone": "amber",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "_start 已分配", "state": "committed"},
+            {"idx": 2, "term": 0, "cmd": "obj #1..K", "state": "committed"},
+            {"idx": 3, "term": 0, "cmd": "_top 退役位", "state": "committed"},
+            {"idx": 4, "term": 0, "cmd": "int[] Filler", "state": "conflict"},
+            {"idx": 5, "term": 0, "cmd": "_allocation_end", "state": "normal"},
+            {"idx": 6, "term": 0, "cmd": "16 B 尾留 -> hard_end", "state": "ghost"}
+          ]
+        }
+      ],
+      "callout": "剩余 <= 1/64（20.48 KiB）时退役并填 dummy 对象；_pf_top 独立标记硬件预取前沿，避免破坏 _top 不变量"
+    }
+  ],
+  "note": "来源：OpenJDK 27 threadLocalAllocBuffer.hpp / collectedHeap.cpp:294-295 与 calc/13.py。"
+}

@@ -1,0 +1,67 @@
+{
+  "type": "decision_tree",
+  "title": "高并发服务在虚拟线程池隔离与上下文间的治理决策树",
+  "subtitle": "围绕计算密集 vs 阻塞 I/O、本地帧 Pinning、下游限流与上下文模型四层判据落定工程方案",
+  "badge": "架构选型树",
+  "width": 1280,
+  "nodes": [
+    {
+      "id": "root",
+      "kind": "question",
+      "label": "工作负载是否以高并发网络/DB 阻塞为主？",
+      "detail": "按利特尔法则 L = λW 衡量并发在途数",
+      "tone": "blue"
+    },
+    {
+      "id": "cpu",
+      "kind": "recommend",
+      "label": "保留平台线程 / ForkJoinPool",
+      "detail": "纯 CPU 计算零卸载收益，虚拟线程反而增加调度开销",
+      "tone": "slate"
+    },
+    {
+      "id": "native",
+      "kind": "question",
+      "label": "热路径是否含 JNI/FFM 阻塞或 clinit 内阻塞？",
+      "detail": "用 JFR jdk.VirtualThreadPinned 实测压测确认",
+      "tone": "amber"
+    },
+    {
+      "id": "offload",
+      "kind": "recommend",
+      "label": "本地阻塞卸载到独立有界平台线程池",
+      "detail": "或改用纯 Java/NIO 路径，避免 16 核吞吐跌至 792 req/s",
+      "tone": "teal"
+    },
+    {
+      "id": "pool_anti",
+      "kind": "question",
+      "label": "是否需要限制下游 DB/RPC 最大并发连接？",
+      "detail": "切勿把虚拟线程塞进固定大小线程池复用",
+      "tone": "purple"
+    },
+    {
+      "id": "sem",
+      "kind": "recommend",
+      "label": "每请求新建虚拟线程 + Semaphore 舱壁限流",
+      "detail": "用信号量限并发度；配合 ScopedValue 替代 ThreadLocal",
+      "tone": "green"
+    },
+    {
+      "id": "anti_pool",
+      "kind": "antipattern",
+      "label": "反模式：池化虚拟线程 + ThreadLocal 缓存大对象",
+      "detail": "既丧失每请求隔离，又放大堆驻留与 GC 停顿",
+      "tone": "red"
+    }
+  ],
+  "edges": [
+    {"from": "root", "to": "cpu", "label": "否（CPU 密集）", "tone": "slate"},
+    {"from": "root", "to": "native", "label": "是（I/O 密集）", "tone": "blue"},
+    {"from": "native", "to": "offload", "label": "是（触发 Pinning）", "tone": "amber"},
+    {"from": "native", "to": "pool_anti", "label": "否（纯 Java / JDK 24+ sync）", "tone": "green"},
+    {"from": "pool_anti", "to": "sem", "label": "是（推荐做法）", "tone": "green"},
+    {"from": "pool_anti", "to": "anti_pool", "label": "误用固定池/TL", "tone": "red"}
+  ],
+  "note": "依据 JEP 444/491/506 规范及 calc/12.py（16 vCPU、20 ms I/O 场景未 Pinning 上限 80,000 req/s，Pinning 跌至 792.1 req/s）。"
+}

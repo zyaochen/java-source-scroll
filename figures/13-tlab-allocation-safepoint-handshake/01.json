@@ -1,0 +1,55 @@
+{
+  "type": "evolution_chain",
+  "title": "分配与停顿主线从全局锁走向线程局部协作",
+  "subtitle": "JDK 8 至 JDK 27 围绕分配无锁化与安全点去全局化的四代演进",
+  "badge": "演进链",
+  "cols": 4,
+  "width": 1240,
+  "steps": [
+    {
+      "era": "JDK 8",
+      "title": "全局轮询页与静态 TLAB",
+      "problem": "mprotect 全局轮询触发跨核 TLB Shootdown；int 计数循环无 poll 致百毫秒 TTSP",
+      "breakthrough": "TLAB 指针碰撞消除堆锁竞争，但单线程操作仍需全局 STW",
+      "new_pain": "偏向锁撤销与栈遍历停顿随线程数线性恶化",
+      "tone": "slate"
+    },
+    {
+      "era": "JDK 10–11",
+      "title": "JEP 312 与循环剥离",
+      "problem": "高并发下全局 STW 拖累 P99；采样剖析缺低开销入口",
+      "breakthrough": "每线程双轮询页 + LoopStripMiningIter=1000 + JEP 331 TLAB _end 采样",
+      "new_pain": "同步握手仍经 VMThread 串行派发；栈扫描尚留在 STW 内",
+      "tone": "amber"
+    },
+    {
+      "era": "JDK 16–22",
+      "title": "水印合一与区域钉住",
+      "problem": "JNI Critical 持 GCLocker 锁死全堆 GC；栈遍历阻塞并发收集器",
+      "breakthrough": "JEP 376 返回轮询合一（单条 cmp）+ Direct Handshake + JEP 423 G1 区域钉住",
+      "new_pain": "短命线程初始 TLAB 过高放大年轻代浪费与 GC 频次",
+      "tone": "blue"
+    },
+    {
+      "era": "JDK 25–27",
+      "title": "16× 弹性 TLAB 与离场可观测",
+      "problem": "突发分配线程受限于上一轮均值；VMThread 离场被抢占隐藏在 At safepoint 内",
+      "breakthrough": "PR #30622 全局占比 + 16× 补货助推；PR #23756 拆出 Leaving safepoint 计时",
+      "new_pain": "Parallel/Serial 仍默认关闭循环剥离并保留 GCLocker",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "零全局停顿路线",
+      "detail": "Direct/Async/VThread Handshake 接管单线程栈遍历、去优化与监控通缩",
+      "tone": "green"
+    },
+    {
+      "title": "全局屏障兜底路线",
+      "detail": "LinuxWaitBarrier 单 futex 唤醒 + 可选 UseSystemMemoryBarrier 去栅栏",
+      "tone": "blue"
+    }
+  ],
+  "note": "来源：OpenJDK 27 (jdk-27.0.1.1-ga) safepointMechanism.cpp / handshake.cpp / threadLocalAllocBuffer.cpp 与 JEP 312/331/376/423。"
+}

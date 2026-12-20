@@ -1,0 +1,109 @@
+{
+  "type": "state_machine",
+  "title": "虚拟线程以十八态流转解耦挂载执行与卸载等待",
+  "subtitle": "OpenJDK 27 VirtualThread.java 将 park、synchronized 阻塞、Object.wait 与 Pinning 拆分独立过渡态与卸载态",
+  "badge": "18 态状态机",
+  "width": 1280,
+  "row_height": 150,
+  "states": [
+    {
+      "id": "new",
+      "label": "NEW (0) / STARTED (1)",
+      "sub": "start() CAS 入队载体调度器",
+      "row": 0,
+      "col": 0,
+      "tone": "slate"
+    },
+    {
+      "id": "running",
+      "label": "RUNNING (2)",
+      "sub": "已 mount 到载体，执行 Continuation",
+      "row": 0,
+      "col": 1,
+      "tone": "blue",
+      "icon": "bolt"
+    },
+    {
+      "id": "terminated",
+      "label": "TERMINATED (99)",
+      "sub": "cont.isDone() 后清容器与局部引用",
+      "row": 0,
+      "col": 2,
+      "tone": "green",
+      "icon": "crown"
+    },
+    {
+      "id": "parking",
+      "label": "PARKING(3)/TIMED(6)",
+      "sub": "yieldContinuation() 冻结栈帧",
+      "row": 1,
+      "col": 0,
+      "tone": "teal"
+    },
+    {
+      "id": "parked",
+      "label": "PARKED(4)/TIMED(7)",
+      "sub": "已 unmount，等待 parkPermit",
+      "row": 2,
+      "col": 0,
+      "tone": "slate",
+      "icon": "zzz"
+    },
+    {
+      "id": "pinned",
+      "label": "PINNED(5)/TIMED(8)",
+      "sub": "yield 失败留在载体 U.park + JFR",
+      "row": 1,
+      "col": 1,
+      "tone": "red",
+      "icon": "crash"
+    },
+    {
+      "id": "blocking",
+      "label": "BLOCKING(12)/BLOCKED(13)",
+      "sub": "监视器竞争 try_preempt 后卸载",
+      "row": 1,
+      "col": 2,
+      "tone": "purple"
+    },
+    {
+      "id": "waiting",
+      "label": "WAITING(15,17)/WAIT(16,18)",
+      "sub": "Object.wait 卸载，通知转 BLOCKED",
+      "row": 2,
+      "col": 2,
+      "tone": "amber"
+    },
+    {
+      "id": "runnable",
+      "label": "UNPARKED(9)/UNBLOCKED(14)/YIELDED(11)",
+      "sub": "未挂载但就绪，重新提交 ForkJoinPool",
+      "row": 2,
+      "col": 1,
+      "tone": "green",
+      "icon": "clock"
+    }
+  ],
+  "transitions": [
+    {"from": "new", "to": "running", "label": "runContinuation() mount", "tone": "blue"},
+    {"from": "running", "to": "terminated", "label": "afterDone()", "tone": "green"},
+    {"from": "running", "to": "parking", "label": "park / parkNanos", "tone": "teal"},
+    {"from": "parking", "to": "parked", "label": "afterYield() 卸载成功", "tone": "teal"},
+    {"from": "parking", "to": "pinned", "label": "yield=false 退回载体", "tone": "red", "dashed": true},
+    {"from": "pinned", "to": "running", "label": "U.unpark(carrier)", "tone": "red", "curve": 0.25},
+    {"from": "parked", "to": "runnable", "label": "unpark / 超时", "tone": "green"},
+    {"from": "running", "to": "blocking", "label": "monitorenter 抢占", "tone": "purple"},
+    {"from": "running", "to": "waiting", "label": "Object.wait 抢占", "tone": "amber", "curve": 0.2},
+    {"from": "waiting", "to": "blocking", "label": "notify 转入争锁", "tone": "purple"},
+    {"from": "waiting", "to": "runnable", "label": "中断或定时到期", "tone": "amber"},
+    {"from": "blocking", "to": "runnable", "label": "unblocker 置 blockPermit", "tone": "green"},
+    {"from": "runnable", "to": "running", "label": "载体窃取再 mount", "tone": "blue"}
+  ],
+  "guards_title": "状态机核心不变量（VirtualThread.java:80-154）",
+  "guards": [
+    "过渡态（PARKING/BLOCKING/WAITING/YIELDING）期间 carrierThread 尚未释放，禁止并发提前重新调度。",
+    "afterYield() 必须在 unmount() 释放载体后才写入卸载稳态，并二次检查 permit 或 notified 防丢失唤醒。",
+    "JDK-8373120 修复后，TIMED_WAIT 的 notified 检查移入 synchronized(timedWaitLock())，杜绝跨载体踩态。"
+  ],
+  "note": "源码核对 OpenJDK 27 VirtualThread.java:125-154、265-304、559-659；YIELDING(10) 经 afterYield() 直转 YIELDED(11)。"
+}

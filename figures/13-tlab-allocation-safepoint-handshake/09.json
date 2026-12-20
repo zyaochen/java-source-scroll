@@ -1,0 +1,33 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "TTSP 长尾停顿由四大拖尾真凶的木桶效应决定",
+  "subtitle": "任意单条 JavaThread 被以下四类机制卡住，其余全部线程都在 WaitBarrier 上空等至最慢者到达",
+  "badge": "故障拓扑",
+  "width": 1200,
+  "body_height": 480,
+  "center_label": "Global Safepoint",
+  "center_sub": "TTSP = max(拖尾线程)",
+  "nodes": [
+    {"id": "loop", "label": "int 计数循环", "tag": "Parallel 150 ms", "angle": -90, "tone": "red", "icon": "bolt"},
+    {"id": "mmap", "label": "hsperfdata / mmap", "tag": "D 状态 770 ms", "angle": 0, "tone": "red", "icon": "crash"},
+    {"id": "jni", "label": "JNI Critical 锁", "tag": "GCLocker 假 OOM", "angle": 90, "tone": "amber", "icon": "server"},
+    {"id": "os", "label": "OS 抢占与 CFS", "tag": "Leaving 44.79%", "angle": 180, "tone": "purple", "icon": "clock"}
+  ],
+  "groups": [
+    {"label": "代码与编译层拖尾", "members": ["loop", "jni"], "tone": "amber"},
+    {"label": "内核 I/O 与调度拖尾", "members": ["mmap", "os"], "tone": "red"}
+  ],
+  "edges": [
+    {"from": "loop", "to": "mmap", "label": "同表现为 Reaching 拉长", "tone": "red", "dashed": true, "curve": 18},
+    {"from": "jni", "to": "os", "label": "叠加引发 GC 连锁停顿", "tone": "amber", "dashed": true, "curve": 18}
+  ],
+  "side_notes": [
+    {
+      "title": "定位铁证",
+      "text": "1) -Xlog:safepoint 拆分 Reaching / At / Leaving；2) real > user+sys 优先查 hsperfdata/mmap 与 CFS；3) async-profiler --ttsp 直指拖尾栈帧。",
+      "tone": "blue"
+    }
+  ],
+  "note": "来源：Evan Jones (2015)、CleverTap (2022)、OpenJDK PR #23756 与 calc/13.py。"
+}

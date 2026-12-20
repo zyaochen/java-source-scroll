@@ -1,0 +1,28 @@
+{
+  "type": "state_machine",
+  "title": "线程安全状态决定可否由发起方代为执行握手",
+  "subtitle": "HotSpot JavaThread 四态与 SafepointSynchronize::handshake_safe() / try_process() 判定矩阵",
+  "badge": "状态机",
+  "width": 1160,
+  "row_height": 176,
+  "states": [
+    {"id": "java", "label": "_thread_in_Java", "sub": "不安全：必须跑至 poll 自检处理", "row": 0, "col": 0, "tone": "red", "icon": "bolt"},
+    {"id": "vm", "label": "_thread_in_vm", "sub": "过渡不安全：切换边界检查 poll", "row": 0, "col": 1, "tone": "amber", "icon": "clock"},
+    {"id": "native", "label": "_thread_in_native", "sub": "安全：栈帧可遍历即允许代执行", "row": 1, "col": 0, "tone": "green", "icon": "server"},
+    {"id": "blocked", "label": "_thread_blocked", "sub": "安全：持有 _lock 后直接 try_process", "row": 1, "col": 1, "tone": "blue", "icon": "zzz"}
+  ],
+  "transitions": [
+    {"from": "java", "to": "vm", "label": "命中 poll / 慢路径进 VM", "tone": "amber", "curve": -22},
+    {"from": "vm", "to": "java", "label": "disarm + cross_modify_fence", "tone": "blue", "curve": -22},
+    {"from": "java", "to": "native", "label": "JNI 调用保存 frame_anchor", "tone": "green", "curve": 28},
+    {"from": "native", "to": "java", "label": "返回自检 poll_armed 阻塞", "tone": "red", "style": "dashed", "curve": 28},
+    {"from": "vm", "to": "blocked", "label": "WaitBarrier / Mutex / TBIVM", "tone": "blue", "curve": 28},
+    {"from": "blocked", "to": "vm", "label": "恢复前需抢 HandshakeState::_lock", "tone": "purple", "style": "dashed", "curve": 28}
+  ],
+  "guards_title": "握手与安全点互斥不变量（Handshake Safety Guards）",
+  "guards": [
+    "双读校验（try_stable_load_state）：加载状态 -> loadload -> 校验 safepoint_id -> 复读状态一致才判定安全",
+    "互斥锁串行（HandshakeState::_lock）：发起方持锁代执行期间，目标线程退出安全态将被锁拦截，杜绝并发竞态"
+  ],
+  "note": "来源：OpenJDK 27 safepoint.cpp:495-549 / handshake.cpp:603-748。"
+}

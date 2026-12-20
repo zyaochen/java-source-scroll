@@ -1,0 +1,28 @@
+{
+  "type": "spacetime",
+  "title": "线程局部握手把全员停顿缩减为目标线程单点回调",
+  "subtitle": "128 线程网关执行单线程栈采样：Direct Handshake 令 126 条无关线程零停顿，总停顿线程时降 736 倍",
+  "badge": "握手时序",
+  "width": 1200,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "req", "label": "Requester", "role": "发起线程（免 VMThread）", "tone": "blue", "icon": "crown"},
+    {"id": "tgt", "label": "Target Thread", "role": "目标 JavaThread", "tone": "amber", "icon": "server"},
+    {"id": "u1", "label": "Unrelated #1..126", "role": "其余 126 条业务线程", "tone": "green", "icon": "server"}
+  ],
+  "events": [
+    {"node": "req", "t": 1.2, "kind": "dot", "label": "push FilterQueue + arm", "tone": "blue"},
+    {"node": "tgt", "t": 3.4, "t2": 4.8, "kind": "commit", "label": "process_by_self (0.10 ms)", "pos": "above", "tone": "amber"},
+    {"node": "u1", "t": 1.0, "t2": 8.2, "kind": "dot", "label": "全程零停顿（_polling_word 未武装）", "tone": "green"},
+    {"node": "req", "t": 5.4, "kind": "commit", "label": "acquire 返回（共 0.20 thread-ms）", "pos": "above", "tone": "blue"}
+  ],
+  "messages": [
+    {"from": "req", "to": "tgt", "t1": 1.4, "t2": 2.4, "label": "arm_local_poll_release()", "mono": true, "tone": "blue"},
+    {"from": "req", "to": "tgt", "t1": 2.6, "t2": 3.2, "label": "try_process()（若安全则代跑）", "tone": "purple", "dashed": true},
+    {"from": "tgt", "to": "req", "t1": 4.8, "t2": 5.3, "label": "dec(_pending_threads)->0", "mono": true, "tone": "amber"}
+  ],
+  "callouts": [
+    {"node": "u1", "t": 4.6, "text": "对比全局 Safepoint（128 线程 × 1.15 ms = 147.2 thread-ms），直连握手仅 0.20 thread-ms（降幅 736 倍）。", "side": "bottom", "tone": "green"}
+  ],
+  "note": "来源：OpenJDK 27 handshake.cpp:394-455（Direct Handshake）与 calc/13.py。"
+}

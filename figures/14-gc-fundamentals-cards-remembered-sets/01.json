@@ -1,0 +1,54 @@
+{
+  "type": "evolution_chain",
+  "title": "GC基础机制演进：从单卡表到双卡表与无终结器",
+  "subtitle": "JDK 8 至 JDK 27 围绕写屏障吞吐、跨代记忆集与引用安全性的三阶段重构",
+  "badge": "演进链",
+  "width": 1160,
+  "cols": 3,
+  "steps": [
+    {
+      "era": "JDK 8–13",
+      "title": "单卡表 + CMS 增量更新 + 终结器",
+      "problem": "无条件标脏与 DCQ 同步拉低吞吐，CMS 碎片化难维护",
+      "breakthrough": "512 B 卡表与写屏障奠定分代局部回收基础",
+      "new_pain": "32 KiB 缓存行伪共享、G1 写屏障 50 条指令、终结器堵队列",
+      "tone": "slate"
+    },
+    {
+      "era": "JDK 14–24",
+      "title": "CMS 退役 + Finalizer 弃用 + 延迟展开",
+      "problem": "增量更新需 Remark 重扫，终结器复活对象，C2 早期展开慢",
+      "breakthrough": "JEP 363 移 CMS，JEP 421 弃终结，JEP 475 延迟展开写屏障",
+      "new_pain": "G1 仍需并发精炼线程与业务线程在单卡表上 StoreLoad 同步",
+      "tone": "blue"
+    },
+    {
+      "era": "JDK 25–27",
+      "title": "JEP 522 双卡表 + 默认条件标脏",
+      "problem": "单卡表竞争制约 G1 吞吐，旧 ParallelRefProcEnabled 冗余",
+      "breakthrough": "双卡表无锁切换，x64 写屏障缩至 12 条指令，G1 默认条件标脏",
+      "new_pain": "双卡表将元数据从堆 0.20% 升至 0.39%，需平衡内存与吞吐",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "高吞吐分代路线（Parallel / G1）",
+      "detail": "512 B 卡表 + UseCondCardMark 消除伪共享，JEP 522 提速 5–15%",
+      "tone": "teal"
+    },
+    {
+      "title": "亚毫秒并发整理路线（ZGC / Shenandoah）",
+      "detail": "染色指针或读屏障自愈，摆脱 STW 转移并兼容 Reference.refersTo",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "OpenJDK 27 基线",
+      "text": "来源：jdk-27.0.1.1-ga（JEP 363/421/475/522）。GC 基础四支柱决定全部收集器的停顿与吞吐上限。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：OpenJDK 27 cardTable.hpp、g1Arguments.cpp 与 JEP 363/421/475/522。"
+}
