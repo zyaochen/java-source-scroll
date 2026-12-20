@@ -1,0 +1,75 @@
+{
+  "type": "decision_tree",
+  "title": "按分段水位碎片度与队列积压定位代码缓存耗尽与停编",
+  "subtitle": "生产环境 CodeCache 告警、JIT 停编与吞吐退化的分层排查决策树（来源：codeHeapState.cpp / codeCache.cpp）",
+  "badge": "排障树",
+  "width": 1240,
+  "nodes": [
+    {
+      "id": "q1",
+      "kind": "question",
+      "label": "jcmd Compiler.codecache 显示 JIT 是否已停编或单段占用 > 85%？",
+      "detail": "核对 compilation 状态、stopped_count / restarted_count 与三段 used/free",
+      "tone": "blue"
+    },
+    {
+      "id": "q2",
+      "kind": "question",
+      "label": "是高占用耗尽，还是剩余数 MiB 却报连续空间不足？",
+      "detail": "运行 jcmd Compiler.CodeHeap_Analytics 查 freeSpace 碎片分布与最大连续块",
+      "tone": "amber"
+    },
+    {
+      "id": "q3",
+      "kind": "question",
+      "label": "CodeCache 充裕时，C2 队列深度是否持续 > 5 × c2_count？",
+      "detail": "检查 jcmd Compiler.queue 与 -XX:+PrintTieredEvents 中 k 值",
+      "tone": "blue"
+    },
+    {
+      "id": "r1",
+      "kind": "recommend",
+      "label": "排查动态类/类加载器泄漏并按需扩至 512M–2G",
+      "detail": "查高占比 nmethod 类名（如查询生成类）；确认类卸载与 GC 周期正常触发",
+      "tone": "green"
+    },
+    {
+      "id": "r2",
+      "kind": "recommend",
+      "label": "治碎片与卸载：升级 JDK 26+ 并核查 GC 卸载回调",
+      "detail": "确认含 JDK-8350621 修复；检查是否误设 -XX:-UseCodeCacheFlushing 或禁类卸载",
+      "tone": "green"
+    },
+    {
+      "id": "r3",
+      "kind": "recommend",
+      "label": "缓解预热拥塞：启用 AOT 剖析或核验容器 CPU 配额",
+      "detail": "启用 JEP 515 AOT Cache 复用 MDO；确认 CICompilerCount 未超容器核数",
+      "tone": "green"
+    },
+    {
+      "id": "r4",
+      "kind": "recommend",
+      "label": "排查热点方法 MDO 多态污染（TypeProfileWidth=2）",
+      "detail": "用 async-profiler / PrintInlining 识别 megamorphic 共享路径并拆分单态调用",
+      "tone": "teal"
+    },
+    {
+      "id": "a1",
+      "kind": "antipattern",
+      "label": "反模式：关闭 UseCodeCacheFlushing 或盲目调高 ReservedCodeCacheSize > 2G",
+      "detail": "前者使停编变为永久 disable_compilation_forever()；后者直接被 2 GiB 硬上限拒启",
+      "tone": "red"
+    }
+  ],
+  "edges": [
+    { "from": "q1", "to": "q2", "label": "是（满载/停编）", "tone": "red" },
+    { "from": "q1", "to": "q3", "label": "否（水位健康）", "tone": "blue" },
+    { "from": "q2", "to": "r1", "label": "大块真满（动态类暴增）", "tone": "amber" },
+    { "from": "q2", "to": "r2", "label": "有空闲但碎片/GC 未卸载", "tone": "red" },
+    { "from": "q2", "to": "a1", "label": "误操作警示", "tone": "red" },
+    { "from": "q3", "to": "r3", "label": "是（队列拥塞/冷启动慢）", "tone": "amber" },
+    { "from": "q3", "to": "r4", "label": "否（稳态单方法慢）", "tone": "teal" }
+  ],
+  "note": "依据 OpenJDK 27 codeCache.cpp / compileBroker.cpp / codeHeapState.cpp 与 JDK-8350621 复盘"
+}

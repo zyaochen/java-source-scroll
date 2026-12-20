@@ -1,0 +1,55 @@
+{
+  "type": "evolution_chain",
+  "title": "分层编译与代码缓存从单堆清扫演进至并发卸载与热段重排",
+  "subtitle": "HotSpot JIT 与 CodeCache 架构跨越 JDK 8 至 JDK 27 的四代破局（来源：OpenJDK 27 源码与 JEP 197 / 515）",
+  "badge": "四代演进",
+  "width": 1240,
+  "cols": 4,
+  "steps": [
+    {
+      "era": "JDK 8 基线",
+      "title": "默认分层 + 单堆缓存",
+      "problem": "C1 短命剖析码与 C2 长命码混居 240 MiB 单堆，碎片化加剧",
+      "breakthrough": "Tier 0→3→4 兼顾启动与峰值，默认 48 MiB 扩五倍至 240 MiB",
+      "new_pain": "独立 Sweeper 全堆扫描耗时，满载停编且重启不稳定",
+      "tone": "amber"
+    },
+    {
+      "era": "JDK 9 (JEP 197)",
+      "title": "三段式 Segmented 隔离",
+      "problem": "非方法桩与剖析码拉低 C2 代码的 iCache 与 iTLB 局部性",
+      "breakthrough": "拆分为 non-nmethods、profiled 与 non-profiled 三段并居中桩段",
+      "new_pain": "Sweeper 与并发 GC 职责重叠，虚拟线程栈入堆后竞态频发",
+      "tone": "blue"
+    },
+    {
+      "era": "JDK 20 (PR #9741)",
+      "title": "移除 Sweeper 转 GC 卸载",
+      "problem": "Project Loom 栈块驻堆，独立 Sweeper 无法单独判定栈上存活",
+      "breakthrough": "由并发 GC 借入口屏障与 _gc_epoch 统一卸载冷 nmethod",
+      "new_pain": "堆 GC 低频时须靠 gc_on_allocation 主动触发，冷启动仍须三层剖析",
+      "tone": "green"
+    },
+    {
+      "era": "JDK 25–27 前沿",
+      "title": "AOT 剖析 + 热代码重排",
+      "problem": "冷启动重复做 Tier 3 剖析，512 MiB+ 缓存下热点 C2 稀疏散落",
+      "breakthrough": "JEP 515 复用训练 MDO 跳过剖析；HotCodeHeap 迁热 C2 入 20% 热段",
+      "new_pain": "HotCodeHeap 仍为实验开关，须配合 NMethodRelocation 校验收益",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "上限硬约束",
+      "text": "CODE_CACHE_SIZE_LIMIT 锁死 2 GiB（受 x86_64 32 位 PC 相对偏移限制）",
+      "tone": "red"
+    },
+    {
+      "title": "三态防卡死",
+      "text": "JDK 26/27 引入 Idle/Active/Deferred 状态机根治 JDK-8350621 停调度缺陷",
+      "tone": "green"
+    }
+  ],
+  "note": "依据 OpenJDK 27 (jdk-27.0.1.1-ga) compilerDefinitions.cpp / codeCache.cpp / hotCodeCollector.cpp 与 JEP 197、JEP 515"
+}

@@ -1,0 +1,73 @@
+{
+  "type": "matrix_diff",
+  "title": "五类方法调用字节码在分派表与开销上的硬核对照",
+  "subtitle": "OpenJDK 27 将常量池缓存拆为 ResolvedMethodEntry (24 B) 与 ResolvedIndyEntry (16 B)，五指令路径迥异",
+  "badge": "调用对照",
+  "width": 1240,
+  "name_col_width": 176,
+  "name_col_title": "字节码指令",
+  "columns": ["JDK 27 缓存项与解析", "绑定与查表方式", "编译期单态/双态", "超多态与主要风险"],
+  "rows": [
+    {
+      "name": "invokestatic",
+      "subtitle": "静态方法",
+      "badge": "零查表",
+      "tone": "green",
+      "cells": [
+        "ResolvedMethodEntry (24 B)，bytecode1 置位",
+        "解析期静绑 Method*，无接收者判空",
+        "CompiledDirectCall 直跳，C2 积极内联",
+        "无多态退化；首次调用可能触发目标类 clinit"
+      ]
+    },
+    {
+      "name": "invokespecial",
+      "subtitle": "构造/私有/super",
+      "badge": "静态绑定",
+      "tone": "teal",
+      "cells": [
+        "ResolvedMethodEntry (24 B)，可与 virtual 共享项",
+        "静绑具体 Method*，入口先执行 receiver null_check",
+        "CompiledDirectCall 直跳，易内联",
+        "无虚表开销；super 调用跨版本重编须防签名漂移"
+      ]
+    },
+    {
+      "name": "invokevirtual",
+      "subtitle": "类虚方法",
+      "badge": "O(1) vtable",
+      "tone": "blue",
+      "cells": [
+        "ResolvedMethodEntry (24 B)，is_vfinal 直存 Method*",
+        "非 final 存 _table_index，单条间接寻址查 vtable",
+        "CHA 去虚或 1-2 类守卫内联（约 1.08 ns）",
+        "3+ 类退至 4 指令 VtableStub（约 3.57 ns），失内联"
+      ]
+    },
+    {
+      "name": "invokeinterface",
+      "subtitle": "接口方法",
+      "badge": "O(K) itable",
+      "tone": "amber",
+      "cells": [
+        "ResolvedMethodEntry (24 B)，存 _interface_klass",
+        "先 REFC 子类型校验，再步长 16 B 线性扫 itable",
+        "1-2 类由 C2 守卫内联，单双态与 virtual 接近",
+        "超多态退至 itable stub，Guava 实测达 virtual 的 1.76x"
+      ]
+    },
+    {
+      "name": "invokedynamic",
+      "subtitle": "动态链接点",
+      "badge": "BSM+CallSite",
+      "tone": "purple",
+      "cells": [
+        "ResolvedIndyEntry (16 B) + resolved_references",
+        "首次调 BSM 产 CallSite，后续无锁读 _method 直调",
+        "ConstantCallSite 视为编译期常量，全链路折叠内联",
+        "MutableCallSite 改目标触发逆优化；强隐藏类易漏元空间"
+      ]
+    }
+  ],
+  "note": "来源：OpenJDK 27 cpCache.hpp、resolvedMethodEntry.hpp、resolvedIndyEntry.hpp、Shipilev Quark #16 与 Guava #1268。"
+}

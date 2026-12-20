@@ -1,0 +1,72 @@
+{
+  "type": "matrix_diff",
+  "title": "映射式堆与流式堆两套对象归档机制的 GC 兼容对照",
+  "subtitle": "JEP 516 在 JDK 26/27 引入 GC 无关流式对象格式，打通 ZGC 与大堆场景",
+  "badge": "堆归档对比",
+  "width": 1280,
+  "name_col_title": "归档堆模式",
+  "name_col_width": 210,
+  "columns": [
+    "触发开关与默认策略",
+    "引用编码方式",
+    "生产装载路径",
+    "GC 与压缩指针兼容",
+    "启动并发与代价"
+  ],
+  "col_weights": [1.15, 1.05, 1.15, 1.1, 1.1],
+  "rows": [
+    {
+      "name": "Mapped Heap",
+      "subtitle": "aotMappedHeapLoader.cpp",
+      "badge": "压缩指针默认",
+      "tone": "blue",
+      "cells": [
+        "-XX:-AOTStreamableObjects（UseCompressedOops 默认）",
+        "直接存 32 位 narrowOop 与预设 narrowKlass",
+        "G1 直接 mmap 入老年代 Region，Serial/Parallel 块拷贝",
+        "兼容 G1 / Serial / Parallel；禁用 ZGC 与 >32 GiB 堆",
+        "启动延迟极低；若 oop 位移不匹配需按 oopmap 逐位修补"
+      ]
+    },
+    {
+      "name": "Streamed Heap",
+      "subtitle": "JEP 516 / aotStreamedHeapLoader",
+      "badge": "全 GC 通用",
+      "tone": "green",
+      "cells": [
+        "-XX:+AOTStreamableObjects（!Coops 默认；ZGC 强制）",
+        "存 DFS 逻辑对象索引（1..N），与具体 GC 指针格式解耦",
+        "只读 mmap 归档缓冲，按 DFS 顺序在目标堆分配并物化",
+        "兼容全部 GC：分代 ZGC、Shenandoah、G1、Serial、Parallel",
+        "AOTThread 后台并发物化 + 业务按需懒物化；多一层索引表"
+      ]
+    },
+    {
+      "name": "Legacy SubGraph",
+      "subtitle": "KlassSubGraphs",
+      "badge": "旧版退化",
+      "tone": "amber",
+      "cells": [
+        "仅在关闭 AOTClassLinking 的经典静态 CDS 中启用",
+        "静态子图入口数组 + 映射堆引用",
+        "类初始化阶段按子图名称逐棵挂接至静态字段",
+        "受限同 Mapped Heap；无法支撑 AOT 预链接和 Indy 缓存",
+        "JDK 27 明确标注已被 AOTClassLinking 取代"
+      ]
+    },
+    {
+      "name": "No Heap Archiving",
+      "subtitle": "仅归档 Metaspace",
+      "badge": "最小降级",
+      "tone": "slate",
+      "cells": [
+        "动态归档、preimage 配置或堆过小装载失败时触发",
+        "不写入 hp 区（空区段）",
+        "跳过堆装载，重新构建模块图与全量 Class 镜像",
+        "任意 GC 均可用，但自动关闭 FMG 与 AOTClassLinking",
+        "若生产含 AOT 链接类却堆不足，直接退出进程防状态分裂"
+      ]
+    }
+  ],
+  "note": "来源：OpenJDK 27 heapShared.cpp / aotMappedHeapLoader.cpp / aotStreamedHeapLoader.cpp / aotThread.cpp 及 JEP 516。"
+}

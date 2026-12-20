@@ -1,0 +1,29 @@
+{
+  "type": "state_machine",
+  "title": "方法剖析回放使热点方法跳过采样直达四级编译",
+  "subtitle": "JEP 515 将训练期 MethodData 写入 AOTCache，重塑分层编译跃迁路径",
+  "badge": "JIT 预热状态机",
+  "width": 1160,
+  "row_height": 175,
+  "states": [
+    {"id": "t0", "label": "Tier 0 解释执行", "sub": "查归档紧凑哈希表取 MTD", "row": 0, "col": 0, "tone": "slate", "icon": "clock"},
+    {"id": "t2", "label": "Tier 2 有限计数", "sub": "等 init_deps 归零或稳住温方法", "row": 0, "col": 1, "tone": "amber", "icon": "server"},
+    {"id": "t3", "label": "Tier 3 全量剖析", "sub": "无训练记录或逆优化后重采样", "row": 1, "col": 0, "tone": "blue", "icon": "server"},
+    {"id": "t4", "label": "Tier 4 C2 峰值", "sub": "挂载归档 MDO 直接生成优化码", "row": 1, "col": 1, "tone": "green", "icon": "bolt"}
+  ],
+  "transitions": [
+    {"from": "t0", "to": "t4", "label": "SkipTier2IfPossible 且 init_deps==0", "tone": "green", "curve": -28},
+    {"from": "t0", "to": "t2", "label": "存在未初始化类依赖 / 温方法", "tone": "amber", "curve": -18},
+    {"from": "t2", "to": "t4", "label": "replay_training_at_init 归零依赖", "tone": "green", "curve": 24},
+    {"from": "t0", "to": "t3", "label": "无 MTD 或缺 final_profile", "tone": "blue", "style": "dashed", "curve": -20},
+    {"from": "t3", "to": "t4", "label": "常规采样阈值达标", "tone": "blue", "style": "dashed", "curve": 18},
+    {"from": "t4", "to": "t3", "label": "生产流量漂移触发逆优化重采", "tone": "red", "style": "dashed", "curve": -50}
+  ],
+  "guards_title": "剖析回放不变量（JEP 515 Safety Guards）",
+  "guards": [
+    "类初始化前置门禁：CompileTrainingData 记录 _init_deps，仅当关联类全部完成 <clinit> 才放行 C2 编译",
+    "剖析布局强校验：FileMapHeader 核对 TypeProfileLevel / TypeProfileWidth 等 8 项参数，任一不一致即拒载",
+    "温方法防过编译：should_delay_standard_transition 在调用计数未超过训练值前压住 Tier 2 升级"
+  ],
+  "note": "来源：OpenJDK 27 oops/trainingData.hpp / compiler/compilationPolicy.cpp:1066-1279 及 JEP 515。"
+}

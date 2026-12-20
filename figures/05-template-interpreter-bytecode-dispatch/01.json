@@ -1,0 +1,54 @@
+{
+  "type": "evolution_chain",
+  "title": "模板解释器与方法分派的演进：从表驱汇编到内联缓存",
+  "subtitle": "OpenJDK 27 启动期生成 239 组汇编模板，借 TosState 缓存与 CompiledICData 打通解释到编译边界",
+  "badge": "演进主线",
+  "cols": 3,
+  "width": 1220,
+  "steps": [
+    {
+      "era": "第 1 阶段",
+      "title": "模板解释器与栈顶缓存",
+      "problem": "C 语言 switch 循环存在集中分支误预测，纯栈机每条指令反复访存",
+      "breakthrough": "启动期生成机器码模板与 10x256 跳转表，用 rax/xmm0 缓存栈顶降 66.7% 访存",
+      "new_pain": "每帧 88 B 固定头部与解释间接跳转仍使单次调用耗约 39 ns",
+      "tone": "blue"
+    },
+    {
+      "era": "第 2 阶段",
+      "title": "虚表与内联缓存分派",
+      "problem": "接口多继承无法固定槽位，每次 invokeinterface 须线性扫描 itable",
+      "breakthrough": "C2 双态内联覆盖 1-2 类，JDK 23 CompiledICData 仅改跳转目标并删 ICStub 停顿",
+      "new_pain": "3 类以上击穿 TypeProfileWidth=2 退化至 VtableStub 或 itable 线性扫描",
+      "tone": "amber"
+    },
+    {
+      "era": "第 3 阶段",
+      "title": "动态调用与隐藏类统一",
+      "problem": "匿名内部类膨胀包体积，早期 MethodHandle 组合器冷启动编译重",
+      "breakthrough": "invokedynamic 绑定 16 B ResolvedIndyEntry，JDK 24-27 用 Class-File API 生成隐藏类",
+      "new_pain": "LambdaMetafactory 强锚定类加载器，误用动态新建易致压缩类空间耗尽",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "高频稳定分派路线",
+      "detail": "保持单态或双态接收者与 ConstantCallSite，让 C2 内联消除分派与类型检查",
+      "tone": "teal"
+    },
+    {
+      "title": "动态多态与热更新路线",
+      "detail": "超多态接口控制实现接口数，MutableCallSite 批量改写目标须严防逆优化风暴",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "源码基线",
+      "text": "OpenJDK 27 (jdk-27.0.1.1-ga): InterpreterCodeSize x86-64=256 KiB / aarch64=200 KiB，DispatchTable 3 表共 60 KiB。",
+      "tone": "blue"
+    }
+  ],
+  "note": "来源：OpenJDK 27 templateInterpreter.cpp、compiledIC.cpp、StringConcatFactory.java 与 calc/05.py。"
+}

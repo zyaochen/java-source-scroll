@@ -1,0 +1,73 @@
+{
+  "type": "log_tape",
+  "title": "解释栈帧共享调用者参数区并以相对偏移固定十一字头部",
+  "subtitle": "x86-64 解释器复用原生调用栈，通过 11 字（88 B）固定帧头与相对指针支持协程栈块复制",
+  "badge": "栈帧布局",
+  "width": 1220,
+  "panels": [
+    {
+      "label": "(a) 进入被调方法（高地址 -> 低地址生长）：参数区与调用者表达式栈重叠，固定帧头占 11 字（88 B）",
+      "replicas": [
+        {
+          "label": "高地址区",
+          "role": "参数与返回地址",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "params(重叠区)", "state": "committed"},
+            {"idx": 2, "term": 0, "cmd": "extra locals=0", "state": "normal"},
+            {"idx": 3, "term": 1, "cmd": "+1: return_pc", "state": "committed"},
+            {"idx": 4, "term": 0, "cmd": "0: old rbp(fp)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "固定头低区",
+          "role": "fp-1 .. fp-9",
+          "icon": "bolt",
+          "tone": "teal",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "-1/-2:sp/last_sp", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "-3/-4:Method/mir", "state": "committed"},
+            {"idx": 3, "term": 3, "cmd": "-5/-6:mdp/cache", "state": "committed"},
+            {"idx": 4, "term": 4, "cmd": "-7/-8:relLoc/bcp", "state": "committed"},
+            {"idx": 5, "term": 5, "cmd": "-9:relMon/expr", "state": "normal"}
+          ]
+        }
+      ],
+      "callout": "locals(-7) 与 monitor_block_top(-9) 存相对 fp 字偏移，使虚拟线程冻结栈帧可直接 memcpy 到堆"
+    },
+    {
+      "label": "(b) 典型业务方法（4 参/8 局部/4 栈槽）帧大小与 -Xss1m 递归上限：解释帧 160 B vs C2 帧 48 B",
+      "replicas": [
+        {
+          "label": "解释帧",
+          "role": "160 B (对齐)",
+          "icon": "clock",
+          "tone": "amber",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "固定头 88 B", "state": "normal"},
+            {"idx": 2, "term": 2, "cmd": "净局部+栈 64 B", "state": "normal"},
+            {"idx": 3, "term": 3, "cmd": "上限 6297 层", "state": "conflict"}
+          ]
+        },
+        {
+          "label": "C2 编译帧",
+          "role": "48 B (寄存器化)",
+          "icon": "crown",
+          "tone": "green",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "寄存器传参", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "栈槽最小化", "state": "committed"},
+            {"idx": 3, "term": 3, "cmd": "上限 20992 层", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "解释帧体积达编译帧 3.33x-5.00x，未预热冷递归在 -Xss1m 下深度仅为编译态的 30.0%"
+    }
+  ],
+  "note": "来源：OpenJDK 27 frame_x86.hpp、templateInterpreterGenerator_x86.cpp (generate_fixed_frame) 与 calc/05.py。"
+}

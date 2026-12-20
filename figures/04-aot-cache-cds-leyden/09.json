@@ -1,0 +1,27 @@
+{
+  "type": "spacetime",
+  "title": "三起公开事故的失效触发链与生产止血边界对照",
+  "subtitle": "分别发生在指令集解码、模块图一致性与构建期训练副作用三条链路",
+  "badge": "事故复盘时序",
+  "width": 1240,
+  "lane_height": 102,
+  "nodes": [
+    {"id": "ci", "label": "构建与训练期", "role": "CI / Buildpack", "tone": "amber", "icon": "server"},
+    {"id": "aot", "label": "归档与镜像层", "role": "app.aot / .jsa", "tone": "blue", "icon": "clock"},
+    {"id": "gate", "label": "HotSpot 启动门禁", "role": "filemap / modules", "tone": "purple", "icon": "bolt"},
+    {"id": "run", "label": "生产运行进程", "role": "Container / Pod", "tone": "red", "icon": "crash"}
+  ],
+  "messages": [
+    {"from": "ci", "to": "aot", "t1": 0.8, "t2": 1.8, "label": "事故一：Zen 4 写 AVX-512 AdapterBlob", "tone": "red"},
+    {"from": "aot", "to": "run", "t1": 2.1, "t2": 3.3, "label": "JDK 25.0.3 漏查 CPU，Zen 2 触发 SIGILL", "tone": "red"},
+    {"from": "ci", "to": "aot", "t1": 4.2, "t2": 5.2, "label": "事故二：训练缺 jdk.jfr（addmods 空）", "tone": "amber"},
+    {"from": "gate", "to": "run", "t1": 5.5, "t2": 6.9, "label": "生产挂 JFR 失配，启动 0.552s→2.457s", "tone": "amber"},
+    {"from": "ci", "to": "gate", "t1": 7.6, "t2": 9.0, "label": "事故三：AOT 冻结 Flyway 连 5432 失败", "tone": "purple", "style": "drop"}
+  ],
+  "events": [
+    {"node": "run", "t": 3.5, "kind": "crash", "label": "JDK 27 verify_cpu_features 拦截", "tone": "green", "pos": "below"},
+    {"node": "gate", "t": 5.4, "kind": "dot", "label": "FMG 关闭，全库回退", "tone": "amber", "pos": "above"},
+    {"node": "ci", "t": 9.2, "kind": "dot", "label": "Jib 改 JAR mtime 亦拒载", "tone": "slate", "pos": "above"}
+  ],
+  "note": "来源：Adoptium #1507（JDK-8388703）、Quarkus #54876、Spring Boot #41348 与 Quarkus #38057。"
+}

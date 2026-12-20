@@ -1,0 +1,51 @@
+{
+  "type": "log_tape",
+  "title": "五区段归档文件布局将读写元数据与只读区物理隔离",
+  "subtitle": "21,000 类模型（127.1 MiB，64 KiB 对齐）在磁盘组织与进程 mmap 后的状态变化",
+  "badge": "内存剖面",
+  "width": 1180,
+  "panels": [
+    {
+      "label": "(a) 磁盘上的 AOTCache 二进制区段（AOTMetaspace::n_regions = 5，总计 127.1 MiB）",
+      "replicas": [
+        {
+          "label": "app.aot 磁盘布局",
+          "role": "Static / Final",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 0, "term": 0, "cmd": "Header 64 KiB", "state": "committed"},
+            {"idx": 1, "term": 0, "cmd": "rw 44.1 MiB", "state": "normal"},
+            {"idx": 2, "term": 1, "cmd": "ro 68.8 MiB", "state": "committed"},
+            {"idx": 3, "term": 2, "cmd": "bm 2.1 MiB", "state": "conflict"},
+            {"idx": 4, "term": 3, "cmd": "hp 9.3 MiB", "state": "normal"},
+            {"idx": 5, "term": 4, "cmd": "ac 2.8 MiB", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "bm 区按每 8 B 字长 1 bit（1.5625%）编码 rw/ro 指针位图与 hp oop 位图，用于重定位修正"
+    },
+    {
+      "label": "(b) 生产进程 mmap 与重定位后（ArchiveRelocationMode=1 默认 ASLR 触发并发指针修正）",
+      "replicas": [
+        {
+          "label": "JVM 虚拟地址空间",
+          "role": "addr_delta != 0",
+          "icon": "bolt",
+          "tone": "amber",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "rw MAP_PRIVATE", "state": "normal"},
+            {"idx": 2, "term": 1, "cmd": "ro 35% CoW 变脏", "state": "conflict"},
+            {"idx": 3, "term": 2, "cmd": "bm 已 unmap 释放", "state": "ghost"},
+            {"idx": 4, "term": 3, "cmd": "hp 映射或流式物化", "state": "committed"},
+            {"idx": 5, "term": 4, "cmd": "ac 校验后载入代码缓存", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "默认 ASLR 使 filemap.cpp 将 ro 临时置可写以修正内嵌指针，8 进程同机比 Mode=0 多耗 241.2 MiB RSS"
+    }
+  ],
+  "note": "来源：OpenJDK 27 aotMetaspace.hpp / filemap.cpp / archiveBuilder.cpp 及 calc/04.py 模型。"
+}

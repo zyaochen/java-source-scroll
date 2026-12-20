@@ -1,0 +1,27 @@
+{
+  "type": "state_machine",
+  "title": "编译内联缓存三态流转仅改跳转目标并彻底消除停顿桩",
+  "subtitle": "JDK 23+ CompiledICData 在首次解析写入全部元数据，状态切换仅原子替换 NativeCall 目标地址",
+  "badge": "内联缓存",
+  "width": 1140,
+  "row_height": 176,
+  "states": [
+    {"id": "clean", "label": "Clean (未解析)", "sub": "指向 resolve_virtual_call_stub", "row": 0, "col": 0, "tone": "slate", "icon": "clock"},
+    {"id": "mono", "label": "Monomorphic (单态)", "sub": "直指目标编译入口或 c2i 未校验入口", "row": 0, "col": 1, "tone": "green", "icon": "bolt"},
+    {"id": "mega", "label": "Megamorphic (超多态)", "sub": "指向共享 VtableStub 或 itable stub", "row": 1, "col": 1, "tone": "amber", "icon": "server"},
+    {"id": "unloaded", "label": "GC 清理元数据", "sub": "clean_metadata 将 _speculated_klass 置 0", "row": 1, "col": 0, "tone": "purple", "icon": "crash"}
+  ],
+  "transitions": [
+    {"from": "clean", "to": "mono", "label": "首次解析初始化 CompiledICData", "tone": "green", "curve": -20},
+    {"from": "mono", "to": "mega", "label": "接收者 Klass 不匹配 -> ic_miss", "tone": "amber", "curve": 28},
+    {"from": "mono", "to": "unloaded", "label": "类卸载清零推测类", "tone": "purple", "style": "dashed", "curve": 52},
+    {"from": "unloaded", "to": "mega", "label": "下次调用未命中直接升级超多态", "tone": "red", "curve": 22},
+    {"from": "mega", "to": "clean", "label": "nmethod 清扫或重置调用点", "tone": "blue", "style": "dashed", "curve": 52}
+  ],
+  "guards_title": "双层去虚边界与 JDK 23 演进护栏",
+  "guards": [
+    "区分两层机制：CompiledIC 运行时仅单态/超多态两级，双态内联（Bimorphic）由 C2 依据 MethodData（TypeProfileWidth=2）在编译期静态展开",
+    "消除 ICStub 停顿：JDK-8322630 用不可变 CompiledICData 取代 ICStub/ICBuffer，彻底移除 ICBufferFull 同步 Safepoint 与周期 Cleanup 停顿"
+  ],
+  "note": "来源：OpenJDK 27 compiledIC.hpp、compiledIC.cpp 与 PR #17495 (JDK-8322630)。"
+}

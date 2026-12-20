@@ -1,0 +1,41 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "六重一致性门禁锁定构建期与生产期的运行环境等价",
+  "subtitle": "任意一环失配即触发拒载或降级；JDK 27 用 -XX:AOTMode=required 将静默降级转为启动快失败",
+  "badge": "一致性门禁",
+  "width": 1180,
+  "body_height": 470,
+  "center_label": "app.aot",
+  "center_sub": "6 维全绿才加载",
+  "nodes": [
+    {"id": "jvm", "label": "JVM 指纹", "tag": "_jvm_ident 精确一致", "angle": -90, "tone": "blue", "icon": "server"},
+    {"id": "mem", "label": "对象头与压缩指针", "tag": "COH/Coops/Align", "angle": -30, "tone": "blue", "icon": "bolt"},
+    {"id": "cp", "label": "类路径校验", "tag": "mtime/size/空目录", "angle": 30, "tone": "amber", "icon": "clock"},
+    {"id": "fmg", "label": "完整模块图", "tag": "jdk.module.addmods", "angle": 90, "tone": "red", "icon": "crash"},
+    {"id": "mdo", "label": "剖析槽布局", "tag": "8 项 TypeProfile*", "angle": 150, "tone": "purple", "icon": "server"},
+    {"id": "cpu", "label": "CPU 指令特征", "tag": "verify_cpu_features", "angle": 210, "tone": "green", "icon": "crown"}
+  ],
+  "groups": [
+    {"label": "头部硬门禁（失配拒载全库）", "members": ["jvm", "mem", "mdo"], "tone": "blue"},
+    {"label": "类与模块图门禁（含隐藏注入风险）", "members": ["cp", "fmg"], "tone": "amber"}
+  ],
+  "edges": [
+    {"from": "jvm", "to": "mem", "label": "Header 校验", "tone": "blue", "curve": 12},
+    {"from": "cp", "to": "fmg", "label": "LCP 替换后查 FMG", "tone": "amber", "curve": 14},
+    {"from": "cpu", "to": "jvm", "label": "仅弃 ac 区不崩进程", "tone": "green", "dashed": true, "curve": 16}
+  ],
+  "side_notes": [
+    {
+      "title": "三类隐式模块注入",
+      "text": "arguments.cpp 会因 StartFlightRecording 注入 jdk.jfr、因 -javaagent 注入 java.instrument、因 JMX 注入 jdk.management.agent，未在训练期对齐即击穿 FMG。",
+      "tone": "red"
+    },
+    {
+      "title": "细粒度降级（JDK 27）",
+      "text": "CPU 指令集不匹配仅关闭 AOTCodeCache（ac 区）并保住类与方法剖析缓存，避免 JDK 25 的 SIGILL 崩溃。",
+      "tone": "green"
+    }
+  ],
+  "note": "来源：OpenJDK 27 filemap.cpp:1806 / aotClassLocation.cpp / modules.cpp:567 / aotCodeCache.cpp:481。"
+}

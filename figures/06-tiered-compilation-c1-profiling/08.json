@@ -1,0 +1,56 @@
+{
+  "type": "matrix_diff",
+  "title": "JDK20移除独立清扫线程后由并发GC按纪元统一卸载",
+  "subtitle": "独立 NMethod Sweeper (JDK 8–19) 与并发 GC Epoch 卸载 (JDK 20–27) 六维机理对比（来源：PR #9741 / codeCache.cpp / nmethod.cpp）",
+  "badge": "卸载演进",
+  "width": 1320,
+  "name_col_title": "演进阶段",
+  "name_col_width": 185,
+  "col_weights": [1.1, 1.2, 1.25, 1.35, 1.2, 1.2],
+  "columns": ["卸载执行者", "栈上存活判定", "状态机复杂度", "冷码老化依据", "主动触发机制", "虚拟线程兼容"],
+  "rows": [
+    {
+      "name": "旧版 Sweeper",
+      "subtitle": "JDK 8–19 (已移除)",
+      "badge": "已退役",
+      "tone": "amber",
+      "cells": [
+        "独立 Sweeper + GC 双轨",
+        "Safepoint 扫 OS 原生栈",
+        "alive→not_entrant→zombie→unloaded",
+        "栈扫描衰减计数（启发式）",
+        "旧 Sweeper 阈值与清扫周期",
+        "与 Loom 堆上栈块冲突"
+      ]
+    },
+    {
+      "name": "并发 GC 卸载",
+      "subtitle": "JDK 20–25 (PR #9741)",
+      "badge": "单轨化",
+      "tone": "blue",
+      "cells": [
+        "仅由 GC 标记与卸载统一执行",
+        "GC 堆标记 + 入口屏障",
+        "取消 zombie，2-bit 卸载状态",
+        "prev_cycle > _gc_epoch + 2*cold",
+        "分配时按 15% 阈值 / 10% 激进触发",
+        "原生覆盖堆上 StackChunk"
+      ]
+    },
+    {
+      "name": "JDK 26–27 硬化",
+      "subtitle": "JDK-8350621 + 热段",
+      "badge": "当前基线",
+      "tone": "green",
+      "cells": [
+        "GC 卸载 + 实验热代码收集",
+        "入口屏障保活 + 并发迁移",
+        "Idle / Active / Deferred 三态",
+        "按分配率动态算 cold_gc (下限2)",
+        "G1 并发冲突等待重试不丢回调",
+        "完整支持虚拟线程与热段聚合"
+      ]
+    }
+  ],
+  "note": "依据 OpenJDK PR #9741 (JDK-8290025)、PR #26189 (JDK-8350621)、PR #27858 (JDK-8326205) 与 OpenJDK 27 codeCache.cpp / nmethod.cpp"
+}

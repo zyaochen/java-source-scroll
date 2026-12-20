@@ -1,0 +1,32 @@
+{
+  "type": "spacetime",
+  "title": "单命令训练借子进程与环境变量完成两阶段归档组装",
+  "subtitle": "JEP 514 的 -XX:AOTCacheOutput 隐式串联 record 与 create，生产启动前批量预载四表",
+  "badge": "全链路时序",
+  "width": 1240,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "train", "label": "训练父进程", "role": "AOTMode=record", "tone": "blue", "icon": "server"},
+    {"id": "cfg", "label": "临时配置", "role": "0xcafea07c", "tone": "slate", "icon": "clock"},
+    {"id": "asm", "label": "组装子进程", "role": "AOTMode=create", "tone": "purple", "icon": "bolt"},
+    {"id": "cache", "label": "AOT 缓存", "role": "app.aot", "tone": "green", "icon": "crown"},
+    {"id": "prod", "label": "生产 JVM", "role": "AOTCache=app.aot", "tone": "teal", "icon": "server"}
+  ],
+  "messages": [
+    {"from": "train", "to": "cfg", "t1": 1.4, "t2": 2.4, "label": "退出前写 preimage + TrainingData", "tone": "blue"},
+    {"from": "train", "to": "asm", "t1": 2.8, "t2": 3.8, "label": "ProcessLauncher 传 JAVA_TOOL_OPTIONS", "tone": "purple"},
+    {"from": "cfg", "to": "asm", "t1": 4.2, "t2": 5.0, "label": "加载类清单与方法剖析", "tone": "slate", "style": "dashed"},
+    {"from": "asm", "to": "cache", "t1": 5.5, "t2": 6.8, "label": "单线程预链接写 rw/ro/bm/hp/ac", "tone": "green"},
+    {"from": "train", "to": "cfg", "t1": 7.1, "t2": 7.8, "label": "返回 0 后删临时 .config", "tone": "amber", "style": "dashed"},
+    {"from": "cache", "to": "prod", "t1": 8.0, "t2": 9.1, "label": "mmap + 批量 preload/link 四表", "tone": "teal"}
+  ],
+  "events": [
+    {"node": "train", "t": 0.8, "label": "禁共享跑训练流量", "tone": "blue", "pos": "above"},
+    {"node": "asm", "t": 5.3, "label": "禁用全部 JVMTI Agent", "tone": "purple", "pos": "above"},
+    {"node": "prod", "t": 9.4, "label": "回放 MDO 直进 C2", "tone": "green", "pos": "above"}
+  ],
+  "callouts": [
+    {"node": "asm", "t": 3.9, "text": "JDK_AOT_VM_OPTIONS 仅在子进程解析，不干扰训练父进程", "side": "bottom", "tone": "purple"}
+  ],
+  "note": "来源：OpenJDK 27 cdsConfig.cpp / aotMetaspace.cpp:1262-1375 / aotLinkedClassBulkLoader.cpp 及 JEP 514。"
+}

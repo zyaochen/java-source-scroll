@@ -1,0 +1,61 @@
+{
+  "type": "log_tape",
+  "title": "MethodData用八字节头与双宽接收者表承载剖析",
+  "subtitle": "OpenJDK 27 (LP64) MethodData 主体分区与常见 ProfileData 槽位逐字节宽度（来源：oops/methodData.hpp & calc/06.py）",
+  "badge": "内存剖面",
+  "width": 1320,
+  "panels": [
+    {
+      "label": "面板 A：MethodData (MDO) 整体分区布局（位于 Metaspace，由解释器或 C1 懒建）",
+      "replicas": [
+        {
+          "label": "MDO 主体",
+          "role": "Metadata",
+          "tone": "blue",
+          "entries": [
+            { "idx": 0, "term": "头部", "cmd": "_method+陷阱史", "state": "committed" },
+            { "idx": 1, "term": "计数", "cmd": "inv/backedge", "state": "committed" },
+            { "idx": 2, "term": "结构", "cmd": "loops/blocks", "state": "committed" },
+            { "idx": 3, "term": "_data[]", "cmd": "ProfileData槽阵", "state": "normal" },
+            { "idx": 4, "term": "Extra", "cmd": "杂散/投机陷阱", "state": "normal" },
+            { "idx": 5, "term": "尾部", "cmd": "Arg+Param类型", "state": "normal" }
+          ]
+        }
+      ],
+      "callout": "MDO 允许无锁写竞争：剖析是近似统计，计数偏差仅影响优化质量而不破坏执行正确性"
+    },
+    {
+      "label": "面板 B：DataLayout 8 B 通用头 + ReceiverTypeData (TypeProfileWidth=2，共 48 B) 槽位解剖",
+      "replicas": [
+        {
+          "label": "VirtualCall",
+          "role": "48 B (6字)",
+          "tone": "green",
+          "entries": [
+            { "idx": 0, "term": "0..7 B", "cmd": "tag/flag/bci/trap", "state": "committed" },
+            { "idx": 1, "term": "8..15 B", "cmd": "cell[0] 溢出数", "state": "normal" },
+            { "idx": 2, "term": "16..23 B", "cmd": "recv[0] Klass*", "state": "committed" },
+            { "idx": 3, "term": "24..31 B", "cmd": "count[0] 命中", "state": "committed" },
+            { "idx": 4, "term": "32..39 B", "cmd": "recv[1] Klass*", "state": "normal" },
+            { "idx": 5, "term": "40..47 B", "cmd": "count[1] 命中", "state": "normal" }
+          ]
+        },
+        {
+          "label": "第 3 类型",
+          "role": "多态污染",
+          "tone": "red",
+          "entries": [
+            { "idx": 0, "term": "0..7 B", "cmd": "tag=5 null位", "state": "committed" },
+            { "idx": 1, "term": "8..15 B", "cmd": "cell[0] 持续++", "state": "conflict" },
+            { "idx": 2, "term": "16..23 B", "cmd": "锁死 Klass A", "state": "normal" },
+            { "idx": 3, "term": "24..31 B", "cmd": "count[0] 停滞", "state": "normal" },
+            { "idx": 4, "term": "32..39 B", "cmd": "锁死 Klass B", "state": "normal" },
+            { "idx": 5, "term": "40..47 B", "cmd": "退化 Megamorphic", "state": "conflict" }
+          ]
+        }
+      ],
+      "callout": "典型方法(4虚调+6分支+3计数+2跳转)：W=2 占 480 B，W=4 占 608 B，W=8 占 864 B；1万方法分别为 4.58 / 5.80 / 8.24 MiB"
+    }
+  ],
+  "note": "依据 OpenJDK 27 oops/methodData.hpp (DataLayout/ReceiverTypeData/BranchData) 与 calc/06.py"
+}

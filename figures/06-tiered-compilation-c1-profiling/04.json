@@ -1,0 +1,32 @@
+{
+  "type": "state_machine",
+  "title": "五级状态机以C2队列迟滞回环避免方法长留高开销三层",
+  "subtitle": "CompilationPolicy::common() 五条典型迁移路径与 Deoptimization 回退环（来源：compilationPolicy.cpp:1195-1375）",
+  "badge": "状态机",
+  "width": 1300,
+  "row_height": 185,
+  "states": [
+    { "id": "t0", "label": "Tier 0 解释执行", "sub": "MethodCounters 计数", "row": 0, "col": 0, "tone": "slate", "icon": "clock" },
+    { "id": "t3", "label": "Tier 3 C1 全剖析", "sub": "写 MDO（慢约30%）", "row": 0, "col": 1, "tone": "blue", "icon": "bolt" },
+    { "id": "t4", "label": "Tier 4 C2 全优化", "sub": "消费 MDO 达峰值", "row": 0, "col": 2, "tone": "green", "icon": "crown" },
+    { "id": "t2", "label": "Tier 2 C1 轻量计数", "sub": "C2 拥塞时绕行加速", "row": 1, "col": 1, "tone": "amber", "icon": "server" },
+    { "id": "t1", "label": "Tier 1 C1 无剖析终态", "sub": "is_trivial / C2 不可编", "row": 1, "col": 2, "tone": "teal" }
+  ],
+  "transitions": [
+    { "from": "t0", "to": "t3", "label": "常规：i>=200*s 且 C2<=5*c2", "tone": "blue", "curve": -12 },
+    { "from": "t3", "to": "t4", "label": "MDO i>=5000*s 或 i+b>=15000*s", "tone": "green", "curve": -12 },
+    { "from": "t0", "to": "t2", "label": "拥塞：C2 > DelayOn(5)*c2", "tone": "amber", "curve": 18 },
+    { "from": "t2", "to": "t3", "label": "回落：C2 <= DelayOff(2)*c2", "tone": "blue", "curve": 0 },
+    { "from": "t3", "to": "t1", "label": "平凡/C2失败", "tone": "teal", "curve": 14 },
+    { "from": "t2", "to": "t1", "label": "平凡转终态", "tone": "teal", "curve": 0 },
+    { "from": "t0", "to": "t4", "label": "C1失败或0层剖满", "tone": "purple", "dashed": true, "curve": -78 },
+    { "from": "t4", "to": "t0", "label": "逆优化 Uncommon Trap 回退", "tone": "red", "dashed": true, "curve": -116 }
+  ],
+  "guards_title": "队列反馈与迟滞守卫（16 vCPU 默认：C1=4 线程, C2=8 线程）",
+  "guards": [
+    "1. 迟滞窗口防抖动：C2 队列 > 40（5×8）切换 0→2；降至 <= 16（2×8）才放行 2→3，避免在临界点来回重编译",
+    "2. 动态队列缩放：s = queue / (feedback_k × comp_count) + 1（Tier3LoadFeedback=5, Tier4LoadFeedback=3）",
+    "3. 代码缓存背压：CodeCache 空闲率 < 50% 时 C1 阈值额外乘 exp(1/free_ratio - 2)，80% 占用放大 20.09 倍"
+  ],
+  "note": "依据 OpenJDK 27 compiler/compilationPolicy.cpp:302-360, 1195-1375 与 calc/06.py"
+}

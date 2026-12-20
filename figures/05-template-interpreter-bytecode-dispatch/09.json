@@ -1,0 +1,27 @@
+{
+  "type": "decision_tree",
+  "title": "线上分派退化与隐藏类泄漏的四步定位决策树",
+  "subtitle": "从火焰图与压缩类空间曲线出发，快速区分解释帧滞留、超多态分派、动态调用死锁与隐藏类泄漏",
+  "badge": "排障路由",
+  "width": 1220,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "火焰图是否大量停留在 Interpreter 或冷路径早早 StackOverflow？"},
+    {"id": "o_int", "kind": "recommend", "label": "排查解释执行滞留与栈帧深度", "detail": "查编译队列与 CodeCache 是否停编；解释帧 160 B 深度仅 C2 30.0%，勿在热路径设 -Xint", "tone": "amber"},
+    {"id": "q2", "kind": "question", "label": "热点是否集中在 VtableStub / itable stub 或接口虚调用？"},
+    {"id": "o_mega", "kind": "recommend", "label": "收敛调用点接收者类型至 <= 2 种", "detail": "用 PrintInlining / jitwatch 定位 megamorphic，压减多余实现子类（参考 Guava 22.8x 悬崖）", "tone": "blue"},
+    {"id": "q3", "kind": "question", "label": "Metaspace 或 CompressedClassSpace 是否随运行持续单调上涨？"},
+    {"id": "o_hc", "kind": "recommend", "label": "排查 LambdaMetafactory 强锚定隐藏类", "detail": "核查 jcmd VM.class_hierarchy 中 $$Lambda 增长，复用 ObjectMapper 与 CallSite 缓存", "tone": "green"},
+    {"id": "o_cs", "kind": "recommend", "label": "排查 CallSite 逆优化或 clinit 死锁", "detail": "查 setCallSiteTarget 频率与线程转储中 BSM/clinit 互相等待栈", "tone": "purple"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：热路径反复 new ObjectMapper 或拆分 3+ 细粒度集合子类", "detail": "前者 1200 类/分可在 11.4 小时打爆 1 GiB 压缩类空间，后者永久击穿双态内联", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "o_int", "label": "是（解释滞留）", "tone": "amber"},
+    {"from": "q1", "to": "q2", "label": "否（已编译）", "tone": "blue"},
+    {"from": "q2", "to": "o_mega", "label": "是（分派热点）", "tone": "blue"},
+    {"from": "q2", "to": "q3", "label": "否（看内存/锁）", "tone": "green"},
+    {"from": "q3", "to": "o_hc", "label": "是（类数攀升）", "tone": "green"},
+    {"from": "q3", "to": "o_cs", "label": "否（停顿/死锁）", "tone": "purple"},
+    {"from": "o_hc", "to": "warn", "label": "典型诱因", "tone": "red"}
+  ],
+  "note": "来源：OpenJDK 27 源码机制、Guava #1268、Jackson Blackbird #147、Scala #9076 与 calc/05.py。"
+}

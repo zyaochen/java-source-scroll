@@ -1,0 +1,48 @@
+{
+  "type": "log_tape",
+  "title": "栈顶缓存借多入口滑槽把四条指令访存压至两次",
+  "subtitle": "对比 iload_1; iload_2; iadd; istore_3 在纯内存栈机与 HotSpot TosState 寄存器缓存下的操作数栈读写",
+  "badge": "访存剖面",
+  "width": 1180,
+  "panels": [
+    {
+      "label": "(a) 无 TOS 纯内存栈解释器：每条字节码均须写回并重读内存操作数栈（共 6 次栈访存）",
+      "replicas": [
+        {
+          "label": "纯内存栈",
+          "role": "3 写 + 3 读",
+          "icon": "server",
+          "tone": "amber",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "iload_1: 1写栈", "state": "normal"},
+            {"idx": 2, "term": 2, "cmd": "iload_2: 1写栈", "state": "normal"},
+            {"idx": 3, "term": 3, "cmd": "iadd: 2读+1写", "state": "conflict"},
+            {"idx": 4, "term": 4, "cmd": "istore_3: 1读栈", "state": "normal"}
+          ]
+        }
+      ],
+      "callout": "iadd 成为访存密集点：先从 rsp 弹出两操作数，相加后再压回 rsp，下一条 istore_3 立刻再弹出"
+    },
+    {
+      "label": "(b) HotSpot 模板解释器（rax 缓存 itos）：借 DispatchTable[itos] 跳入 iep 滑槽，共 2 次栈访存（减 66.7%）",
+      "replicas": [
+        {
+          "label": "TOS=rax",
+          "role": "1 写 + 1 读",
+          "icon": "bolt",
+          "tone": "green",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "iload_1->rax(0访)", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "iep:push+load(1写)", "state": "committed"},
+            {"idx": 3, "term": 3, "cmd": "iep:pop+addl(1读)", "state": "committed"},
+            {"idx": 4, "term": 4, "cmd": "istore_3<-rax(0访)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "iload_2 经 set_vtos_entry_points 的 iep 仅落盘前一个 rax；iadd 与 istore_3 直接消费 rax 零额外读写"
+    }
+  ],
+  "note": "来源：OpenJDK 27 templateTable_x86.cpp (iop2)、templateInterpreterGenerator_x86.cpp (set_vtos_entry_points) 与 calc/05.py。"
+}

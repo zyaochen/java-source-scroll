@@ -1,0 +1,36 @@
+{
+  "type": "spacetime",
+  "title": "热点方法经零层建表三层剖析升至四层拥塞时绕行二层",
+  "subtitle": "业务线程、CompilationPolicy、C1/C2 编译队列与 CodeCache 的端到端协作时序（来源：compilationPolicy.cpp & compileBroker.cpp）",
+  "badge": "升层时序",
+  "width": 1220,
+  "lane_height": 78,
+  "nodes": [
+    { "id": "mut", "label": "业务线程", "role": "Mutator", "tone": "ink", "icon": "server" },
+    { "id": "pol", "label": "CompilationPolicy", "role": "策略与队列", "tone": "blue", "icon": "clock" },
+    { "id": "c1",  "label": "C1 编译线程", "role": "Tier 1/2/3", "tone": "amber", "icon": "bolt" },
+    { "id": "c2",  "label": "C2 编译线程", "role": "Tier 4 PGO", "tone": "green", "icon": "crown" },
+    { "id": "cc",  "label": "CodeCache", "role": "分段代码堆", "tone": "purple" }
+  ],
+  "messages": [
+    { "from": "mut", "to": "pol", "t1": 1.0, "t2": 1.5, "label": "第128/256次调用：counter通知", "tone": "slate" },
+    { "from": "pol", "to": "c1",  "t1": 1.8, "t2": 2.4, "label": "i>=200*s 入队 Tier 3（拥塞则入 Tier 2）", "tone": "blue" },
+    { "from": "c1",  "to": "cc",  "t1": 2.8, "t2": 3.4, "label": "ensure_method_data + 落盘 profiled 段", "tone": "amber" },
+    { "from": "cc",  "to": "mut", "t1": 3.6, "t2": 4.2, "label": "安装 Tier 3 nmethod，全速写 MDO", "tone": "amber", "dashed": true },
+    { "from": "mut", "to": "pol", "t1": 5.2, "t2": 5.8, "label": "MDO delta >= 5000*s 触发升层", "tone": "blue" },
+    { "from": "pol", "to": "c2",  "t1": 6.0, "t2": 6.6, "label": "select_task 按 weight=(rate+1)(i+1)(b+1) 择优", "tone": "green" },
+    { "from": "c2",  "to": "cc",  "t1": 7.6, "t2": 8.3, "label": "读 MDO 建 Ideal 图，落盘 non-profiled 段", "tone": "green" },
+    { "from": "cc",  "to": "mut", "t1": 8.5, "t2": 9.1, "label": "切换入口至 Tier 4，旧 Tier 3 标 not_entrant", "tone": "green", "dashed": true }
+  ],
+  "events": [
+    { "node": "mut", "t": 1.0, "label": "Tier 0 解释", "tone": "slate", "kind": "dot", "pos": "above" },
+    { "node": "pol", "t": 4.7, "label": "若 C1 慢于 200% 则在 0 层先建 MDO", "tone": "amber", "kind": "dot", "pos": "above" },
+    { "node": "c2",  "t": 6.8, "t2": 7.6, "label": "C2 编译窗口", "tone": "green", "kind": "gc_pause", "pos": "below" },
+    { "node": "mut", "t": 9.2, "label": "Tier 4 稳态峰值", "tone": "green", "kind": "commit", "pos": "above" }
+  ],
+  "callouts": [
+    { "node": "pol", "t": 2.1, "text": "C2 队列 > 5×c2 时先走 Tier 2 提速 30%", "side": "top", "tone": "amber" },
+    { "node": "c1",  "t": 6.0, "text": "若队内 Tier 3 已在 0 层剖满，出队时直接降为 Tier 2", "side": "bottom", "tone": "blue" }
+  ],
+  "note": "依据 OpenJDK 27 compilationPolicy.cpp (select_task / should_create_mdo / transition_from_*) 与 c1_Compilation.cpp"
+}

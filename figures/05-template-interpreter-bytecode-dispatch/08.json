@@ -1,0 +1,54 @@
+{
+  "type": "evolution_chain",
+  "title": "字符串拼接与拉姆达工厂演进至标准类文件接口隐藏类",
+  "subtitle": "从 JDK 8 静态字节码到 JDK 24-27 Class-File API (JEP 484)，两条主力 invokedynamic 路径殊途同归",
+  "badge": "工厂演进",
+  "cols": 3,
+  "width": 1220,
+  "steps": [
+    {
+      "era": "JDK 8",
+      "title": "匿名类与静态 StringBuilder",
+      "problem": "javac 写死 StringBuilder 链无法事后升级；匿名类在磁盘生成大量 .class",
+      "breakthrough": "Lambda 率先采用 invokedynamic + LambdaMetafactory + Unsafe 匿名类",
+      "new_pain": "字符串拼接仍锁死在字节码，且内部依赖非标准 ASM 与 Unsafe",
+      "tone": "slate"
+    },
+    {
+      "era": "JDK 9-23",
+      "title": "JEP 280 组合器与 JEP 371 隐藏类",
+      "problem": "需在不改 javac 输出的前提下持续演进拼接实现，并废除 Unsafe 匿名类",
+      "breakthrough": "JDK 9 推 StringConcatFactory 句柄组合器；JDK 15 推 Hidden Classes 接管 Lambda",
+      "new_pain": "复杂拼接句柄树冷启动重；Lambda 强锚定类加载器诱发压缩类空间 OOM",
+      "tone": "amber"
+    },
+    {
+      "era": "JDK 24-27",
+      "title": "JEP 484 标准类文件与按形隐藏类",
+      "problem": "JDK 内部 ASM 滞后版本演进，句柄树与多策略并存推高冷启动与代码缓存消耗",
+      "breakthrough": "双工厂全面切换 java.lang.classfile；StringConcat 统一 InlineHiddenClassStrategy",
+      "new_pain": "硬上限 200 参数槽；超 16 参降内联、超 256 参改静态拼接，强锚定仍在",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "LambdaMetafactory 路径",
+      "detail": "无捕获缓存 LAMBDA_INSTANCE$ 单例返回 ConstantCallSite；支持 CDS 归档复用代理类",
+      "tone": "blue"
+    },
+    {
+      "title": "StringConcatFactory 路径",
+      "detail": "按参数形态生成 java.lang.String$$StringConcat 隐藏类，零拷贝直写 byte[] 构造 String",
+      "tone": "teal"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "JDK 27 默认阈值",
+      "text": "MAX_INDY_CONCAT_ARG_SLOTS=200，inlineThreshold=16，cacheThreshold=256；可配 dumpProxyClassFiles 导出代理类。",
+      "tone": "blue"
+    }
+  ],
+  "note": "来源：JEP 280、JEP 371、JEP 484、PR #20273 及 OpenJDK 27 InnerClassLambdaMetafactory.java / StringConcatFactory.java。"
+}

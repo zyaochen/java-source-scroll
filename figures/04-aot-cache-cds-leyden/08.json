@@ -1,0 +1,27 @@
+{
+  "type": "decision_tree",
+  "title": "生产服务按容器形态与观测栈选择预热归档的决策树",
+  "subtitle": "围绕打包格式、GC 选型、异构 CPU 与观测挂载四条硬约束收敛落地方案",
+  "badge": "选型决策",
+  "width": 1240,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "应用是否已解包为固定顺序 JAR（非 Fat JAR / 非自定义主类加载器）？"},
+    {"id": "anti_fat", "kind": "antipattern", "label": "反模式：直接对 Spring Boot 胖包或 fast-jar 训练", "detail": "自定义嵌套类加载器无法进入 AOTClassLinker 候选表，缓存命中率剧降", "tone": "red"},
+    {"id": "q2", "kind": "question", "label": "生产是否使用 ZGC 或 >32 GiB 非压缩指针大堆？"},
+    {"id": "rec_stream", "kind": "recommend", "label": "JDK 27 AOT Cache + 流式堆（JEP 516）", "detail": "AOTCacheOutput 单命令训练，自动或显式加 -XX:+AOTStreamableObjects", "tone": "green"},
+    {"id": "q3", "kind": "question", "label": "生产是否开启 JFR / JavaAgent 或跨异构 CPU（如 AVX-512 与 Zen 2 混部）？"},
+    {"id": "rec_align", "kind": "recommend", "label": "对齐模块与 CPU 基线，或采用金丝雀回流训练", "detail": "训练与生产同加 --add-modules=jdk.jfr；按最低公分母 CPU 训练或用 Netflix 金丝雀模式", "tone": "blue"},
+    {"id": "rec_std", "kind": "recommend", "label": "标准 JDK 27 AOT Cache（Mapped Heap）", "detail": "CI 同基镜像执行 -XX:AOTCacheOutput=app.aot，生产挂 -XX:AOTMode=required", "tone": "teal"},
+    {"id": "anti_ci", "kind": "antipattern", "label": "反模式：高指令集 CI 产物直推低配生产且未开启告警", "detail": "JDK 25<25.0.5 触发 SIGILL；JDK 27 虽降级但静默失去代码缓存收益", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "anti_fat", "label": "否（仍用胖包）", "tone": "red"},
+    {"from": "q1", "to": "q2", "label": "是（extract / aot-jar）", "tone": "blue"},
+    {"from": "q2", "to": "rec_stream", "label": "是（ZGC / 大堆）", "tone": "green"},
+    {"from": "q2", "to": "q3", "label": "否（G1 压缩指针）", "tone": "blue"},
+    {"from": "q3", "to": "rec_align", "label": "是（有 Agent/JFR/混部）", "tone": "blue"},
+    {"from": "q3", "to": "rec_std", "label": "否（同构纯净镜像）", "tone": "teal"},
+    {"from": "rec_align", "to": "anti_ci", "label": "忽略对齐", "tone": "red"}
+  ],
+  "note": "来源：OpenJDK 27 cdsConfig.cpp / heapShared.cpp / aotCodeCache.cpp 及 Netflix/Spring/Quarkus 公开实践。"
+}

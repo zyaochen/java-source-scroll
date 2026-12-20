@@ -1,0 +1,58 @@
+{
+  "type": "log_tape",
+  "title": "默认240MiB分段缓存将非方法段居中并设溢出借用链",
+  "subtitle": "OpenJDK 27 (x86_64, 16 vCPU) CodeCache 物理地址顺序、默认切分与跨段借用回退（来源：codeCache.cpp:202-430, 624-658 & calc/06.py）",
+  "badge": "分段布局",
+  "width": 1320,
+  "panels": [
+    {
+      "label": "面板 A：16 vCPU 默认 240 MiB 三段物理排布（non-nmethods 居中缩短近跳转距离，分配粒度 128 B）",
+      "replicas": [
+        {
+          "label": "默认三段",
+          "role": "240 MiB",
+          "tone": "blue",
+          "entries": [
+            { "idx": 0, "term": "低地址", "cmd": "profiled 段", "state": "normal" },
+            { "idx": 1, "term": "116.38 MiB", "cmd": "Tier 2/3 剖析码", "state": "normal" },
+            { "idx": 2, "term": "7.25 MiB", "cmd": "non-nmethods居中", "state": "committed" },
+            { "idx": 3, "term": "高地址", "cmd": "non-profiled 段", "state": "committed" },
+            { "idx": 4, "term": "116.38 MiB", "cmd": "Tier 1/4 优化码", "state": "committed" }
+          ]
+        },
+        {
+          "label": "+HotCode",
+          "role": "512 MiB",
+          "tone": "purple",
+          "entries": [
+            { "idx": 0, "term": "252.38 MiB", "cmd": "profiled 段", "state": "normal" },
+            { "idx": 1, "term": "7.25 MiB", "cmd": "non-nmethods", "state": "committed" },
+            { "idx": 2, "term": "50.48 MiB", "cmd": "hot 段(20%热C2)", "state": "committed" },
+            { "idx": 3, "term": "201.90 MiB", "cmd": "non-profiled 段", "state": "normal" },
+            { "idx": 4, "term": "上限 2 GiB", "cmd": "CODE_CACHE_LIMIT", "state": "ghost" }
+          ]
+        }
+      ],
+      "callout": "编译器缓冲 = C1(4×563.20 KiB) + C2(8×6.44 KiB) = 2,304.3 KiB，叠加 5 MiB 基座并按页对齐得 7,428 KiB (7.25 MiB)"
+    },
+    {
+      "label": "面板 B：单段耗尽或连续碎片不足时的跨段借用链与停编断崖（codeCache.cpp:624-658）",
+      "replicas": [
+        {
+          "label": "分配回退链",
+          "role": "allocate()",
+          "tone": "red",
+          "entries": [
+            { "idx": 0, "term": "1. 原段", "cmd": "分配+扩64K", "state": "normal" },
+            { "idx": 1, "term": "2. 桩溢出", "cmd": "NonNM→NonProf", "state": "normal" },
+            { "idx": 2, "term": "3. 互借", "cmd": "NonProf↔Prof", "state": "conflict" },
+            { "idx": 3, "term": "4. 全失败", "cmd": "handle_full_cc", "state": "conflict" },
+            { "idx": 4, "term": "5. 停编", "cmd": "退回解释执行", "state": "conflict" }
+          ]
+        }
+      ],
+      "callout": "Trino #10763 实录：non-profiled 尚余 7,104 KiB 碎片仍因连续块不足触发停编，stopped_count=1 且 restarted_count=0"
+    }
+  ],
+  "note": "依据 OpenJDK 27 code/codeCache.cpp:202-430, 624-658、compiler/compileBroker.cpp:2153-2188 与 calc/06.py"
+}

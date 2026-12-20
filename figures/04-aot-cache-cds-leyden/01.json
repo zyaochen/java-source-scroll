@@ -1,0 +1,63 @@
+{
+  "type": "evolution_chain",
+  "title": "从经典 CDS 到 Leyden 预编译缓存的五代启动演进",
+  "subtitle": "OpenJDK 将启动期的类解析、链接、剖析与代码生成逐步前移至构建或训练阶段",
+  "badge": "演进主线",
+  "width": 1240,
+  "cols": 3,
+  "steps": [
+    {
+      "era": "JDK 5 → 10 → 13",
+      "title": "经典 CDS 与 AppCDS",
+      "problem": "每次启动重复解析 JAR 与重建 Klass",
+      "breakthrough": "JEP 310/350 支持应用类动态归档 .jsa",
+      "new_pain": "仍需运行时逐类链接、验证与 JIT 采样",
+      "tone": "slate"
+    },
+    {
+      "era": "JDK 24 (JEP 483)",
+      "title": "AOT 预加载与预链接",
+      "problem": "21,000 类启动加载链接耗去数秒",
+      "breakthrough": "AOTClassLinking 批量装载四类加载器表",
+      "new_pain": "需 record/create 两步命令，缺 JIT 剖析",
+      "tone": "blue"
+    },
+    {
+      "era": "JDK 25 (JEP 514/515)",
+      "title": "单命令与方法剖析缓存",
+      "problem": "两步命令繁琐且冷态须经 Tier 3 采样",
+      "breakthrough": "AOTCacheOutput 单命令 + MethodData 回放",
+      "new_pain": "映射式堆归档无法配合 ZGC 使用",
+      "tone": "blue"
+    },
+    {
+      "era": "JDK 26/27 (JEP 516)",
+      "title": "跨 GC 流式对象缓存",
+      "problem": "ZGC 染色指针与非压缩指针禁用堆归档",
+      "breakthrough": "AOTStreamableObjects + AOTThread 并发物化",
+      "new_pain": "仅缓存 Adapter/Stub，应用 nmethod 未入缓存",
+      "tone": "green"
+    },
+    {
+      "era": "JDK 28 路线 (JEP 544)",
+      "title": "AOT 应用机器码编译",
+      "problem": "生产首秒仍需 C2 线程争抢 CPU 编译热点",
+      "breakthrough": "训练期编译应用本地码入 ac 区，支持逆优化",
+      "new_pain": "受 CPU 指令集基线与构建镜像体积双重制约",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "实证收益（JEP 483 / 515 / 544）",
+      "text": "PetClinic 21,000 类启动从 4.486 s 降至 2.604 s（-42%）；JEP 515 缩短 HelloStreamWarmup 19%（90 ms→73 ms）；JEP 544 在 2 核下再将冷启动降幅推至 65%–80%。",
+      "tone": "green"
+    },
+    {
+      "title": "JDK 27 源码边界",
+      "text": "JDK 27.0.1.1 的 AOTCodeCache 已启用 Adapter 与 Stub 缓存并校验 CPU 特征，但应用 nmethod 仍待 JEP 544 落地。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：OpenJDK 27 cdsConfig.cpp / aotCodeCache.cpp 及 JEP 310/350/483/514/515/516/544。"
+}

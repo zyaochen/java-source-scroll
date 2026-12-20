@@ -1,0 +1,79 @@
+{
+  "type": "matrix_diff",
+  "title": "五级执行层在编译延迟剖析开销与代码落盘段上分工互补",
+  "subtitle": "OpenJDK 27 CompLevel 0–4 五级执行层属性全维对照（来源：compilerDefinitions.hpp / compilationPolicy.hpp / codeCache.hpp）",
+  "badge": "五级对照",
+  "width": 1240,
+  "name_col_title": "执行层级",
+  "name_col_width": 185,
+  "col_weights": [1.0, 1.35, 1.25, 1.35, 1.15],
+  "columns": ["执行引擎", "收集的剖析信息", "通知频率 (调用/回边)", "CodeCache 落盘段", "典型生命周期"],
+  "rows": [
+    {
+      "name": "Tier 0",
+      "subtitle": "CompLevel_none",
+      "badge": "起点",
+      "tone": "slate",
+      "cells": [
+        "模板解释器",
+        "MethodCounters；超200%阈值后建MDO全剖析",
+        "每 2^7(128) / 2^10(1024)",
+        "non-nmethods（解释器代码）",
+        "冷方法常驻；热方法迅速升层"
+      ]
+    },
+    {
+      "name": "Tier 1",
+      "subtitle": "CompLevel_simple",
+      "badge": "终态",
+      "tone": "green",
+      "cells": [
+        "C1 全优化",
+        "无剖析、无计数器回写",
+        "无通知（不再升层）",
+        "non-profiled nmethods",
+        "getter/常量等平凡方法永久驻留"
+      ]
+    },
+    {
+      "name": "Tier 2",
+      "subtitle": "CompLevel_limited_profile",
+      "badge": "避险",
+      "tone": "amber",
+      "cells": [
+        "C1 轻量优化",
+        "仅方法调用与回边计数，不写 MDO",
+        "每 2^11(2048) / 2^14(16384)",
+        "profiled nmethods",
+        "C2 拥塞时暂驻（比 Tier 3 快约 30%）"
+      ]
+    },
+    {
+      "name": "Tier 3",
+      "subtitle": "CompLevel_full_profile",
+      "badge": "剖析主力",
+      "tone": "blue",
+      "cells": [
+        "C1 全剖析",
+        "调用/回边 + 分支 + 接收者类型 + 陷阱",
+        "每 2^10(1024) / 2^13(8192)",
+        "profiled nmethods",
+        "短命过渡态，攒足 MDO 即交 C2"
+      ]
+    },
+    {
+      "name": "Tier 4",
+      "subtitle": "CompLevel_full_optimization",
+      "badge": "峰值",
+      "tone": "purple",
+      "cells": [
+        "C2 PGO 全优化",
+        "消费 MDO 激进优化，仅留 Uncommon Trap",
+        "无升层（陷阱触发逆优化）",
+        "non-profiled（可选 Hot 段）",
+        "核心热点长期稳态驻留"
+      ]
+    }
+  ],
+  "note": "依据 OpenJDK 27 compilerDefinitions.hpp / compiler_globals.hpp / compilationPolicy.hpp:105-240"
+}

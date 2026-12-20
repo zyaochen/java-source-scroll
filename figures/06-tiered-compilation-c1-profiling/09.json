@@ -1,0 +1,34 @@
+{
+  "type": "spacetime",
+  "title": "并发GC借入口屏障刷新纪元并按冷态阈值自动重启编译",
+  "subtitle": "OpenJDK 27 中 gc_on_allocation、arm_all_nmethods、nmethod_entry_barrier 与 maybe_restart_compiler 协作时序",
+  "badge": "卸载时序",
+  "width": 1220,
+  "lane_height": 78,
+  "nodes": [
+    { "id": "comp", "label": "编译线程", "role": "CodeCache分配", "tone": "blue", "icon": "bolt" },
+    { "id": "gc",   "label": "并发 GC", "role": "Marking/Unloading", "tone": "green", "icon": "crown" },
+    { "id": "mut",  "label": "业务线程", "role": "执行 nmethod", "tone": "ink", "icon": "server" },
+    { "id": "nm",   "label": "nmethod 状态", "role": "_gc_epoch / 屏障", "tone": "purple" },
+    { "id": "brk",  "label": "CompileBroker", "role": "启停开关", "tone": "amber" }
+  ],
+  "messages": [
+    { "from": "comp", "to": "gc",   "t1": 1.0, "t2": 1.7, "label": "gc_on_allocation: 空闲<=10% 或增量超阈值", "tone": "red" },
+    { "from": "gc",   "to": "nm",   "t1": 2.0, "t2": 2.6, "label": "marking_start: ++_gc_epoch(变奇) & arm_all", "tone": "green" },
+    { "from": "mut",  "to": "nm",   "t1": 3.4, "t2": 4.0, "label": "热方法命中入口屏障→刷 _gc_epoch 并 disarm", "tone": "blue" },
+    { "from": "gc",   "to": "nm",   "t1": 5.3, "t2": 6.0, "label": "marking_finish: ++_gc_epoch(变偶), 算 cold_gc_count", "tone": "green" },
+    { "from": "gc",   "to": "nm",   "t1": 6.4, "t2": 7.1, "label": "do_unloading: 死 oop 或 is_cold() → unlink 释放", "tone": "purple" },
+    { "from": "gc",   "to": "brk",  "t1": 7.8, "t2": 8.6, "label": "maybe_restart_compiler(freed>0) → run_compilation", "tone": "amber" }
+  ],
+  "events": [
+    { "node": "comp", "t": 1.0, "label": "CAS Idle→Active", "tone": "red", "kind": "dot", "pos": "above" },
+    { "node": "gc",   "t": 2.6, "t2": 5.3, "label": "并发堆标记（含虚拟线程 StackChunk）", "tone": "green", "kind": "gc_pause", "pos": "below" },
+    { "node": "nm",   "t": 7.2, "label": "未触达冷码释放", "tone": "purple", "kind": "commit", "pos": "above" },
+    { "node": "brk",  "t": 8.8, "label": "发 EventJITRestart", "tone": "amber", "kind": "commit", "pos": "above" }
+  ],
+  "callouts": [
+    { "node": "mut", "t": 3.7, "text": "热方法只付一次屏障慢路径，后续零开销", "side": "top", "tone": "blue" },
+    { "node": "gc",  "t": 6.8, "text": "cold_gc_count 下限为 2，至少跨两轮 GC 才判冷", "side": "bottom", "tone": "green" }
+  ],
+  "note": "依据 OpenJDK 27 codeCache.cpp:801-1056、nmethod.cpp:2534-2660、barrierSetNMethod.cpp:85-172"
+}

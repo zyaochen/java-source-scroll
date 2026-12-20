@@ -1,0 +1,30 @@
+{
+  "type": "spacetime",
+  "title": "动态调用首次链接经引导方法与调用点锁定目标句柄",
+  "subtitle": "invokedynamic 仅在首次执行时上调 Java 引导方法，随后以无锁 release_store 写入 ResolvedIndyEntry 供后续直通",
+  "badge": "链接时序",
+  "width": 1160,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "interp", "label": "模板解释器", "role": "invokedynamic", "tone": "blue", "icon": "bolt"},
+    {"id": "entry", "label": "ResolvedIndyEntry", "role": "16 B 缓存项", "tone": "teal", "icon": "server"},
+    {"id": "bsm", "label": "BootstrapInfo/BSM", "role": "引导方法上调", "tone": "amber", "icon": "clock"},
+    {"id": "cs", "label": "CallSite/HiddenClass", "role": "目标句柄与代理类", "tone": "green", "icon": "crown"}
+  ],
+  "events": [
+    {"node": "entry", "t": 1.6, "kind": "dot", "label": "首次 _method == null", "tone": "amber"},
+    {"node": "cs", "t": 5.0, "kind": "dot", "label": "生成隐藏类与 ConstantCallSite", "tone": "green"},
+    {"node": "entry", "t": 7.0, "kind": "dot", "label": "release_store(_method)", "tone": "teal"}
+  ],
+  "messages": [
+    {"from": "interp", "to": "entry", "t1": 0.6, "t2": 1.4, "label": "load_acquire(&_method)", "mono": true, "tone": "blue"},
+    {"from": "entry", "to": "bsm", "t1": 2.0, "t2": 3.2, "label": "resolve_bsm + resolve_args", "mono": true, "tone": "amber"},
+    {"from": "bsm", "to": "cs", "t1": 3.6, "t2": 4.8, "label": "Lambda/StringConcat BSM", "tone": "green"},
+    {"from": "cs", "to": "entry", "t1": 5.4, "t2": 6.8, "label": "写 appendix + linkToCallSite", "tone": "teal"},
+    {"from": "interp", "to": "cs", "t1": 7.6, "t2": 9.2, "label": "后续调用直跳目标 MethodHandle", "tone": "green", "dashed": true}
+  ],
+  "callouts": [
+    {"node": "entry", "t": 8.4, "text": "多线程竞争首次链接时，JVM 以首个成功写入为准并丢弃其余 CallSite，保证所有线程看见同一目标。", "side": "bottom", "tone": "blue"}
+  ],
+  "note": "来源：OpenJDK 27 resolvedIndyEntry.hpp、bootstrapInfo.cpp 与 templateTable_x86.cpp。"
+}

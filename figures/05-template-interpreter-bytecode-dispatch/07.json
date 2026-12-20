@@ -1,0 +1,34 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "可变调用点改写目标即经编译锁触发依赖方法批量逆优化",
+  "subtitle": "CallSite 三子类在编译内联上的分水岭：ConstantCallSite 永久折叠，Mutable/Volatile 改写须持 Compile_lock 失效依赖 nmethod",
+  "badge": "依赖拓扑",
+  "width": 1140,
+  "body_height": 460,
+  "nodes": [
+    {"id": "ccs", "label": "ConstantCallSite", "tag": "冻结不变", "angle": -90, "tone": "green", "icon": "crown"},
+    {"id": "mcs", "label": "MutableCallSite", "tag": "普通可变", "angle": -18, "tone": "amber", "icon": "bolt"},
+    {"id": "vcs", "label": "VolatileCallSite", "tag": "volatile 语义", "angle": 54, "tone": "amber", "icon": "bolt"},
+    {"id": "lock", "label": "Compile_lock", "tag": "标记依赖", "angle": 126, "tone": "red", "icon": "clock"},
+    {"id": "nm", "label": "已编译 nmethod", "tag": "批量逆优化", "angle": 198, "tone": "purple", "icon": "server"}
+  ],
+  "groups": [
+    {"label": "可变调用点族", "members": ["mcs", "vcs"], "tone": "amber"},
+    {"label": "逆优化传导链", "members": ["lock", "nm"], "tone": "red"}
+  ],
+  "edges": [
+    {"from": "ccs", "to": "nm", "label": "常量折叠零依赖", "tone": "green", "curve": -18},
+    {"from": "mcs", "to": "lock", "label": "setCallSiteTargetNormal", "tone": "red", "curve": 14},
+    {"from": "vcs", "to": "lock", "label": "setCallSiteTargetVolatile", "tone": "red", "curve": -12},
+    {"from": "lock", "to": "nm", "label": "deoptimize_marked", "tone": "purple", "dashed": true, "curve": 16}
+  ],
+  "side_notes": [
+    {
+      "title": "高频改写风险",
+      "text": "若动态语言运行时在热路径反复调用 setTarget，Compile_lock 争用与依赖 nmethod 批量逆优化会把吞吐打回解释级。",
+      "tone": "red"
+    }
+  ],
+  "note": "来源：OpenJDK 27 CallSite.java 与 src/hotspot/share/prims/methodHandles.cpp (MHN_setCallSiteTargetNormal/Volatile)。"
+}
