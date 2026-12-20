@@ -1,0 +1,31 @@
+{
+  "type": "decision_tree",
+  "title": "生产 GC 量化选型树：堆规模、P99 与 CPU 预算",
+  "subtitle": "按容器资源、延迟 SLO、堆大小与内存余量五层裁决五大收集器并标出典型反模式",
+  "badge": "选型决策树",
+  "width": 1240,
+  "nodes": [
+    {"id": "q_job", "kind": "question", "label": "是否为批处理/编译等纯吞吐离线作业？", "detail": "容忍 200 ms–2 s STW，追求 CPU 极限", "tone": "blue"},
+    {"id": "rec_par", "kind": "recommend", "label": "Parallel GC", "detail": "-XX:+UseParallelGC (GCTimeRatio=99，比 G1 快 10–30%)", "tone": "teal"},
+    {"id": "q_small", "kind": "question", "label": "容器 <=2 vCPU 且堆 <=2 GiB？", "detail": "关注最低 RSS 与最小 mtGC 元数据", "tone": "blue"},
+    {"id": "rec_ser", "kind": "recommend", "label": "Serial GC", "detail": "-XX:+UseSerialGC (元数据仅 0.33%，显式覆盖 JEP 523)", "tone": "slate"},
+    {"id": "q_slo", "kind": "question", "label": "P99 停顿 SLO 是否严于 10–20 ms？", "detail": "需消除年轻代/混合回收 STW 长尾", "tone": "blue"},
+    {"id": "rec_g1", "kind": "recommend", "label": "G1 GC（JDK 27 默认）", "detail": "-XX:+UseG1GC -XX:MaxGCPauseMillis=50..200", "tone": "blue"},
+    {"id": "q_heap", "kind": "question", "label": "堆 <=32 GiB 且需压缩指针省内存？", "detail": "64b 引用会使指针密集活集膨胀 33–67%", "tone": "blue"},
+    {"id": "rec_shen", "kind": "recommend", "label": "分代 Shenandoah", "detail": "-XX:+UseShenandoahGC -XX:ShenandoahGCMode=generational", "tone": "green"},
+    {"id": "rec_zgc", "kind": "recommend", "label": "分代 ZGC", "detail": "-XX:+UseZGC (>32 GiB 超大堆亚毫秒，留 >=25% 内存余量)", "tone": "purple"},
+    {"id": "anti", "kind": "antipattern", "label": "反模式：无压测盲开单代 Shenandoah 或缩容 Parallel", "detail": "单代缺分代易退化；Parallel 配紧缩比例触发 Full GC 风暴", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q_job", "to": "rec_par", "label": "是（批计算）", "tone": "teal"},
+    {"from": "q_job", "to": "q_small", "label": "否（在线服务）", "tone": "blue"},
+    {"from": "q_small", "to": "rec_ser", "label": "是（极简小容器）", "tone": "slate"},
+    {"from": "q_small", "to": "q_slo", "label": "否（>=2 vCPU）", "tone": "blue"},
+    {"from": "q_slo", "to": "rec_g1", "label": "否（容忍 20–200 ms）", "tone": "blue"},
+    {"from": "q_slo", "to": "q_heap", "label": "是（P99 <10 ms）", "tone": "green"},
+    {"from": "q_heap", "to": "rec_shen", "label": "是（<=32 GiB 内存紧）", "tone": "green"},
+    {"from": "q_heap", "to": "rec_zgc", "label": "否（>32 GiB / 内存宽）", "tone": "purple"},
+    {"from": "rec_shen", "to": "anti", "label": "漏配 generational", "tone": "red"}
+  ],
+  "note": "来源：OpenJDK 27 JEP 521/523、zArguments.cpp、shenandoah_globals.hpp 与 calc/17.py 复算模型。"
+}

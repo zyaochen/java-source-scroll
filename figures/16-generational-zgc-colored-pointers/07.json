@@ -1,0 +1,25 @@
+{
+  "type": "decision_tree",
+  "title": "ZDirector启发式触发与Allocation Stall防线决策树",
+  "subtitle": "从预热采样到 3.290527σ 动态扩线程，再到分配停顿与容量/参数止血路径",
+  "badge": "调度决策",
+  "width": 1220,
+  "nodes": [
+    {"id": "root", "kind": "question", "label": "ZDirector 周期评估：老年代已完成预热？", "detail": "堆达 10%/20%/30% 触发 3 次 Warmup Major 采样", "tone": "blue"},
+    {"id": "warmup", "kind": "recommend", "label": "触发 Warmup Major", "detail": "全开 ZYoungGCThreads 积累 GC 耗时均值与方差", "tone": "teal"},
+    {"id": "q_young", "kind": "question", "label": "年轻代占比 > 5% 且余量触及触发线？", "detail": "R_cons = max(pred,avg)×Tol + 3.290527σ", "tone": "blue"},
+    {"id": "minor_ok", "kind": "recommend", "label": "动态扩线程执行 Minor GC", "detail": "按 (free - headroom)/R_cons 算需并发线程数，最高扩至 ZYoungGCThreads", "tone": "green"},
+    {"id": "q_major", "kind": "question", "label": "老年代垃圾摊销划算或剩余 < 5%？", "detail": "extra_young × lookahead > old_gc_time 或主动回收触发", "tone": "purple"},
+    {"id": "major_ok", "kind": "recommend", "label": "触发 Major GC 回收老年代", "detail": "同时清理 Soft/Weak/Phantom 引用并卸载无用类", "tone": "green"},
+    {"id": "stall", "kind": "antipattern", "label": "突发分配超回收速率 -> Allocation Stall", "detail": "claim_capacity 失败阻塞业务线程；64 GiB 突发 10.5 GiB/s 停顿 137.5 ms", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "root", "to": "warmup", "label": "未预热", "tone": "teal"},
+    {"from": "root", "to": "q_young", "label": "已预热", "tone": "blue"},
+    {"from": "q_young", "to": "minor_ok", "label": "年轻代可回收且余量充足", "tone": "green"},
+    {"from": "q_young", "to": "q_major", "label": "年轻代≤5% 或老年代积压", "tone": "purple"},
+    {"from": "q_major", "to": "major_ok", "label": "满足摊销/高水位", "tone": "green"},
+    {"from": "q_major", "to": "stall", "label": "堆满且分配快于并发释放", "tone": "red"}
+  ],
+  "note": "来源：OpenJDK 27 zDirector.cpp、zPageAllocator.cpp 与 calc/16.py（5.4 示意算例）。"
+}

@@ -1,0 +1,54 @@
+{
+  "type": "evolution_chain",
+  "title": "HotSpot 收集器演进：并发分代与全环境默认 G1",
+  "subtitle": "JDK 8 至 JDK 27 形成极简吞吐、均衡默认与双线并发分代三大阵营",
+  "badge": "演进链",
+  "width": 1160,
+  "cols": 3,
+  "steps": [
+    {
+      "era": "JDK 8–14",
+      "title": "Parallel 吞吐主导与 Shenandoah 1.0 破冰",
+      "problem": "STW 停顿随堆线性膨胀，CMS 碎片化难维护",
+      "breakthrough": "JEP 248 以 G1 替代 Parallel；JEP 189 引入并发转移 Shenandoah",
+      "new_pain": "早期 Brooks 转发字每对象增 8 B；容器 <2 核/<1792 MiB 静默降级 Serial",
+      "tone": "slate"
+    },
+    {
+      "era": "JDK 15–24",
+      "title": "LRB 2.0 转正与分代 ZGC / Shenandoah 双路并进",
+      "problem": "单代并发回收须全堆扫描，高分配突发易退化",
+      "breakthrough": "JEP 379 落地 LRB 强不变式；JEP 404 实验引入分代 Shenandoah",
+      "new_pain": "分代 Shenandoah 需开启实验开关；ZGC 不支持 32 位压缩指针",
+      "tone": "blue"
+    },
+    {
+      "era": "JDK 25–27",
+      "title": "JEP 521 分代转正、COH 默认与 JEP 523 全环境 G1",
+      "problem": "容器小规格隐式切 Serial 造成线上口径漂移与尾延迟失控",
+      "breakthrough": "JEP 521 转正分代 Shenandoah；JEP 523 全环境默认 G1；支持 8 B 紧凑头",
+      "new_pain": "需按堆规模、P99 延迟与 CPU/内存预算在五大收集器间显式定量选型",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "吞吐与小堆阵营（Parallel / Serial / Epsilon）",
+      "detail": "Parallel 99% 吞吐目标极简卡表；Serial 0.33% 元数据守小堆；Epsilon 零屏障基线",
+      "tone": "teal"
+    },
+    {
+      "title": "并发低延迟阵营（分代 Shenandoah / 分代 ZGC）",
+      "detail": "Shenandoah 兼容 CompressedOops 省 <=32 GiB 堆内存；ZGC 擅长 >32 GiB 超大堆亚毫秒",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "OpenJDK 27 基线",
+      "text": "来源：jdk-27.0.1.1-ga（JEP 189/318/379/404/521/523）。gcConfig.cpp 已移除 server-class 判定。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：OpenJDK 27 gcConfig.cpp、shenandoah_globals.hpp 与 JEP 189/379/404/521/523。"
+}

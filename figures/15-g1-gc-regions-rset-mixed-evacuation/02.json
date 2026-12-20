@@ -1,0 +1,61 @@
+{
+  "type": "log_tape",
+  "title": "G1等大分区内存剖面与巨型对象连续占用尾部浪费",
+  "subtitle": "堆按 1–32 MiB（手动最高 512 MiB）切分为约 2048 个逻辑等大分区，超过半区即整块直落老年代",
+  "badge": "内存剖面",
+  "width": 1160,
+  "panels": [
+    {
+      "label": "(a) 64 GiB 堆逻辑分代：2048 个 32 MiB Region 动态切换 Eden / Survivor / Old / Humongous / Free 角色",
+      "replicas": [
+        {
+          "label": "Region 0..5",
+          "role": "物理连续但逻辑独立",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 0, "term": 2, "cmd": "Eden (TLAB)", "state": "committed"},
+            {"idx": 1, "term": 3, "cmd": "Survivor", "state": "committed"},
+            {"idx": 2, "term": 8, "cmd": "Old (BOT+RSet)", "state": "committed"},
+            {"idx": 3, "term": 4, "cmd": "StartsHumongous", "state": "conflict"},
+            {"idx": 4, "term": 5, "cmd": "ContHumongous", "state": "conflict"},
+            {"idx": 5, "term": 0, "cmd": "Free (待分配)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "G1HeapRegionType 标志位：Free=0，Eden=2，Survivor=3，StartsHumongous=4，ContinuesHumongous=5，Old=8"
+    },
+    {
+      "label": "(b) 32 MiB Region 下的巨型对象尾部死区：18 MiB 数组触发 >16 MiB 阈值，14 MiB 尾部不可复用",
+      "replicas": [
+        {
+          "label": "单区 18 MiB 巨型",
+          "role": "利用率 56.25%",
+          "icon": "crash",
+          "tone": "red",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 0, "term": 4, "cmd": "对象载荷 18 MiB", "state": "committed"},
+            {"idx": 1, "term": 4, "cmd": "尾部死区 14 MiB", "state": "conflict"},
+            {"idx": 2, "term": 0, "cmd": "不可分配小对象", "state": "conflict"}
+          ]
+        },
+        {
+          "label": "跨区 34 MiB 巨型",
+          "role": "需 2 连续空闲区",
+          "icon": "crash",
+          "tone": "amber",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 0, "term": 4, "cmd": "Starts 32 MiB", "state": "committed"},
+            {"idx": 1, "term": 5, "cmd": "Cont 2 MiB", "state": "committed"},
+            {"idx": 2, "term": 5, "cmd": "尾部死区 30 MiB", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "Microsoft 80 GiB 堆实测：21.6 GiB 均值 18 MiB 巨型对象吞掉 38.4 GiB 堆（16.8 GiB 死区），17 MiB 满载直接 OOM"
+    }
+  ],
+  "note": "来源：OpenJDK 27 g1HeapRegionBounds.hpp、g1HeapRegionType.hpp、g1CollectedHeap.hpp 与 calc/15.py。"
+}

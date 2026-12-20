@@ -1,0 +1,54 @@
+{
+  "type": "evolution_chain",
+  "title": "分代ZGC演进：从单代多视图到低十六位唯一模式",
+  "subtitle": "JDK 11 至 JDK 27 围绕消除三倍 RSS 虚报、引入分代屏障与重构页分配器的三段跃迁",
+  "badge": "演进链",
+  "width": 1180,
+  "cols": 3,
+  "steps": [
+    {
+      "era": "JDK 11–16",
+      "title": "单代染色指针 + 三视图映射",
+      "problem": "传统整理 GC 停顿随堆线性增长，百 GiB 堆停顿达秒级",
+      "breakthrough": "JEP 333 高位 4 位着色与读屏障自愈，JEP 376 并发栈扫描压入亚毫秒",
+      "new_pain": "三视图多重 mmap 令 Linux RSS 虚报三倍，单代全堆扫描易发 Allocation Stall",
+      "tone": "slate"
+    },
+    {
+      "era": "JDK 21–24",
+      "title": "分代 ZGC + 低 16 位着色收口",
+      "problem": "年轻对象朝生夕死却被迫陪老年代全堆标记，高分配吞吐与堆开销受限",
+      "breakthrough": "JEP 439 拆分双代与低 16 位着色去掉多重映射，JEP 474/490 确立分代唯一模式",
+      "new_pain": "新增写屏障与双位图记忆集（老年代 3.125%），固定 32 MiB 中页易碎片化",
+      "tone": "blue"
+    },
+    {
+      "era": "JDK 25–27",
+      "title": "ZMappedCache + 多档中页与 NUMA",
+      "problem": "旧 ZPageCache 按页粒度缓存致虚拟地址碎片，转移破坏 NUMA 亲和性",
+      "breakthrough": "JDK-8350441 红黑树映射缓存按 NUMA 分区，JDK-8357449 启用 4–32 MiB 多档中页",
+      "new_pain": "不支持 CompressedOops 且非强引用仅 Major 处理，高分配突发仍需足够堆余量",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "低延迟大堆主线（分代 ZGC）",
+      "detail": "亚毫秒 STW 停顿，Cassandra 实测 1/4 堆实现 4 倍吞吐（JEP 439）",
+      "tone": "teal"
+    },
+    {
+      "title": "成本与边界约束",
+      "detail": "禁用压缩指针 + 3.125% 记忆集位图，突发分配超回收速度触发 Allocation Stall",
+      "tone": "amber"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "OpenJDK 27 基线",
+      "text": "来源：jdk-27.0.1.1-ga（JEP 333/376/439/474/490、JDK-8350441/8357449）。非分代模式已彻底移除。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：OpenJDK 27 zAddress.hpp、z_globals.hpp、JEP 333/376/439/474/490 与 PR #24547/#25381。"
+}

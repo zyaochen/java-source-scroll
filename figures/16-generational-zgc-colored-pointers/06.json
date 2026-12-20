@@ -1,0 +1,69 @@
+{
+  "type": "matrix_diff",
+  "title": "无压缩指针、双位图记忆集与单视图映射的成本权衡",
+  "subtitle": "OpenJDK 27（UseCompactObjectHeaders=true）下分代 ZGC 与 G1 的堆对象、元数据与内核映射对照",
+  "badge": "成本矩阵",
+  "width": 1200,
+  "name_col_title": "开销维度",
+  "name_col_width": 210,
+  "col_weights": [1.0, 1.15, 1.15],
+  "columns": ["G1（压缩指针+双卡表）", "分代 ZGC（JDK 27）", "量化差值与工程影响"],
+  "rows": [
+    {
+      "name": "HashMap$Node",
+      "subtitle": "8 B 紧凑头 + int + 3 ref",
+      "badge": "对象膨胀",
+      "tone": "amber",
+      "cells": [
+        "24 B（4 B 压缩引用，无对齐填充）",
+        "40 B（8 B 引用 + 4 B 对齐填充）",
+        "+66.67%；指针密集集合在 32 GiB 以下明显更吃堆"
+      ]
+    },
+    {
+      "name": "Object[1000] 数组",
+      "subtitle": "纯引用数组极端场景",
+      "badge": "近倍增",
+      "tone": "red",
+      "cells": [
+        "4,016 B（12 B 头 + 4,000 B + 对齐）",
+        "8,016 B（16 B 头 + 8,000 B）",
+        "+99.60%；超大引用数组需预估双倍槽位内存"
+      ]
+    },
+    {
+      "name": "综合业务活集",
+      "subtitle": "50M Node + 40M DTO + 12 GiB 负载",
+      "badge": "典型值",
+      "tone": "blue",
+      "cells": [
+        "14.01 GiB 活集（<32 GiB 享 4 B 引用）",
+        "15.35 GiB 活集（跨 32 GiB 后与 G1 拉平）",
+        "+1.34 GiB（+9.57%）；大堆超 32 GiB 无压缩指针劣势"
+      ]
+    },
+    {
+      "name": "跨代记忆集元数据",
+      "subtitle": "mtGC 原生堆外内存",
+      "badge": "8 倍密度",
+      "tone": "purple",
+      "cells": [
+        "0.3906% 堆（JEP 522 双 512 B 卡表）",
+        "3.125% 老年代（双位图，每 8 B oop 1 bit）",
+        "64 GiB 全老年代 2,048 MiB；换取 8 B 精确扫描与零伪共享"
+      ]
+    },
+    {
+      "name": "vm.max_map_count",
+      "subtitle": "Linux 虚拟内存区上限",
+      "badge": "系统阈值",
+      "tone": "teal",
+      "cells": [
+        "少量大段连续 VMA，默认 65,530 充裕",
+        "warn 公式 (Xmx/2M)×3×1.2；36 GiB 即超 65,530",
+        "64 GiB 需 117,964、128 GiB 需 235,929，否则映射失败 OOM"
+      ]
+    }
+  ],
+  "note": "来源：OpenJDK 27 zArguments.cpp、zRememberedSet.inline.hpp、zPhysicalMemoryBacking_linux.cpp 与 calc/16.py。"
+}

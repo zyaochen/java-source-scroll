@@ -1,0 +1,48 @@
+{
+  "type": "log_tape",
+  "title": "熔断器巨型数组突发打穿预留区引发转移失败全过程",
+  "subtitle": "Elasticsearch #160449（120 GiB / 32 MiB 区）：高水位下连发 490–570 个巨型区榨干转移目标空间",
+  "badge": "事故复盘",
+  "width": 1160,
+  "panels": [
+    {
+      "label": "(a) 修复前（#160449）：堆达 85% 仅剩 576 空闲区，G1OverLimitStrategy 连配 490–570 个 16 MiB+ 巨型数组",
+      "replicas": [
+        {
+          "label": "3840 区堆快照",
+          "role": "G1ReservePercent=10%",
+          "icon": "crash",
+          "tone": "red",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 0, "term": 8, "cmd": "已用 3264 区 (85%)", "state": "committed"},
+            {"idx": 1, "term": 4, "cmd": "突发巨型 490–570 区", "state": "conflict"},
+            {"idx": 2, "term": 0, "cmd": "仅余 6–86 空闲区", "state": "conflict"},
+            {"idx": 3, "term": 0, "cmd": "Reserve 384 区击穿", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "巨型分配直吞空闲区 -> 强制触发的 Young GC 无可用目标区 -> To-space exhausted -> 退化 Pause Full (System.gc())"
+    },
+    {
+      "label": "(b) 修复后（PR #160450）：仅保留 1 次巨型分配，后续改为 region/4 - 64 B 的 Eden 普通数组填充",
+      "replicas": [
+        {
+          "label": "3840 区堆快照",
+          "role": "保留转移安全垫",
+          "icon": "crown",
+          "tone": "green",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 0, "term": 8, "cmd": "已用 3264 区 (85%)", "state": "committed"},
+            {"idx": 1, "term": 4, "cmd": "仅 1 个巨型触发区", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "Eden 1/4 区数组填充", "state": "committed"},
+            {"idx": 3, "term": 0, "cmd": "安全触发 Young GC", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "1/4 区数组走 Eden 并在 Young GC 瞬间死去，不挤占老年代转移目标区，避免误触发 Full GC"
+    }
+  ],
+  "note": "来源：elastic/elasticsearch Issue #160449 与 PR #160450（2026 年 9–10 月）及 calc/15.py。"
+}

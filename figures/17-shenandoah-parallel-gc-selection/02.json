@@ -1,0 +1,80 @@
+{
+  "type": "log_tape",
+  "title": "Shenandoah 复用对象头存转发指针与自转发位",
+  "subtitle": "OpenJDK 27 markWord 64 位布局兼顾 8 B 紧凑对象头、32 位压缩指针与无锁自转发",
+  "badge": "对象头剖面",
+  "width": 1240,
+  "panels": [
+    {
+      "label": "状态 A：常态存活对象（UseCompactObjectHeaders=true，8 B 头部，零额外 Brooks 字开销）",
+      "replicas": [
+        {
+          "label": "from-space 对象",
+          "role": "8 B markWord",
+          "tone": "blue",
+          "entries": [
+            {"idx": "63..42", "term": "22b", "cmd": "narrowKlass", "state": "committed"},
+            {"idx": "41..11", "term": "31b", "cmd": "identity hash", "state": "normal"},
+            {"idx": "10..7", "term": "4b", "cmd": "valhalla", "state": "normal"},
+            {"idx": "6..3", "term": "4b", "cmd": "age (0..15)", "state": "normal"},
+            {"idx": "2", "term": "1b", "cmd": "self_fwd=0", "state": "normal"},
+            {"idx": "1..0", "term": "2b", "cmd": "lock=01", "state": "normal"}
+          ]
+        }
+      ],
+      "callout": "常态下 UseObjectMonitorTable=true 防止锁膨胀覆盖对象头，高 22 位保存 narrowKlass。"
+    },
+    {
+      "label": "状态 B：并发转移中（CAS 写入 64 位转发指针，低 2 位置 marked=11）",
+      "replicas": [
+        {
+          "label": "from-space 副本",
+          "role": "已转发",
+          "tone": "amber",
+          "entries": [
+            {"idx": "63..2", "term": "62b", "cmd": "to-space 地址 (fwd)", "state": "conflict"},
+            {"idx": "1..0", "term": "2b", "cmd": "marked=11", "state": "conflict"}
+          ]
+        },
+        {
+          "label": "to-space 副本",
+          "role": "权威对象",
+          "tone": "green",
+          "entries": [
+            {"idx": "63..42", "term": "22b", "cmd": "原 narrowKlass", "state": "committed"},
+            {"idx": "41..3", "term": "39b", "cmd": "原 hash/age++", "state": "committed"},
+            {"idx": "2..0", "term": "3b", "cmd": "0 | lock=01", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "ShenandoahForwarding::klass() 在紧凑头开启时追随 fwd->mark().klass() 还原类型。"
+    },
+    {
+      "label": "状态 C：转移期 OOM 自转发（bit 2 置 self_fwd=1）与 Full GC 40 位相对编码（<=8 TiB）",
+      "replicas": [
+        {
+          "label": "转移 OOM 自转发",
+          "role": "原地保留",
+          "tone": "red",
+          "entries": [
+            {"idx": "63..3", "term": "61b", "cmd": "保留 Klass/hash", "state": "normal"},
+            {"idx": "2", "term": "1b", "cmd": "self_fwd=1", "state": "conflict"},
+            {"idx": "1..0", "term": "2b", "cmd": "原 lock 位", "state": "normal"}
+          ]
+        },
+        {
+          "label": "FullGCForwarding",
+          "role": "压缩滑动",
+          "tone": "purple",
+          "entries": [
+            {"idx": "63..42", "term": "22b", "cmd": "narrowKlass", "state": "committed"},
+            {"idx": "41..2", "term": "40b", "cmd": "相对偏移 <=8 TiB", "state": "normal"},
+            {"idx": "1..0", "term": "2b", "cmd": "marked=11", "state": "normal"}
+          ]
+        }
+      ],
+      "callout": "转移失败无须全局阻塞，CAS 置 self_fwd=1 即通知其他线程停留原地，交由后续退化/Full GC 清理。"
+    }
+  ],
+  "note": "来源：OpenJDK 27 markWord.hpp、shenandoahForwarding.inline.hpp、shenandoahHeap.cpp 与 fullGCForwarding.hpp。"
+}

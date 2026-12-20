@@ -1,0 +1,30 @@
+{
+  "type": "spacetime",
+  "title": "无Major触发下的PhantomReference堆外积压链路",
+  "subtitle": "复原 Valkey GLIDE #7891：4 GB 堆 500 并发 40 KB GET 20 秒内堆外 RSS 涨至 37 GB",
+  "badge": "事故复盘",
+  "width": 1220,
+  "lane_height": 95,
+  "nodes": [
+    {"id": "app", "label": "Java 客户端", "role": "500 并发 GET (40 KB)", "tone": "blue"},
+    {"id": "jni", "label": "Rust JNI 核心", "role": "Vec<u8> + NewDirectByteBuffer", "tone": "amber"},
+    {"id": "zminor", "label": "ZGC Minor GC", "role": "仅收年轻代，不处理非强引用", "tone": "green"},
+    {"id": "zmajor", "label": "ZGC Major GC", "role": "独占 PhantomReference 清理", "tone": "red"}
+  ],
+  "events": [
+    {"node": "zminor", "t": 3.0, "label": "Minor #1 (释放 0)", "tone": "amber", "kind": "dot"},
+    {"node": "zminor", "t": 5.5, "label": "Minor #N (释放 0)", "tone": "amber", "kind": "dot"},
+    {"node": "jni", "t": 8.2, "label": "798k 缓冲 -> 37 GB RSS OOM", "tone": "red", "kind": "crash"}
+  ],
+  "messages": [
+    {"from": "app", "to": "jni", "t1": 0.6, "t2": 1.3, "label": "响应 >16 KiB 走 DirectByteBuffer", "tone": "blue"},
+    {"from": "jni", "to": "app", "t1": 1.5, "t2": 2.3, "label": "返回 100 B 包装对象 + PhantomRef", "tone": "amber"},
+    {"from": "app", "to": "zminor", "t1": 2.6, "t2": 3.2, "label": "包装体仅占 4 GiB 堆 1.86%", "tone": "green"},
+    {"from": "zminor", "to": "zmajor", "t1": 5.8, "t2": 6.8, "label": "堆压力平稳 -> 迟迟不触 Major", "tone": "red", "dashed": true}
+  ],
+  "callouts": [
+    {"node": "jni", "t": 4.5, "text": "JNI NewDirectByteBuffer 不计入 MaxDirectMemorySize", "side": "top", "tone": "amber"},
+    {"node": "zmajor", "t": 7.6, "text": "对照：G1 4.0 GB、分代 Shenandoah 5.9 GB，均在年轻代清引用", "side": "bottom", "tone": "red"}
+  ],
+  "note": "来源：valkey-io/valkey-glide#7891（2026-11）、OpenJDK 27 zGeneration.cpp 与 calc/16.py。"
+}

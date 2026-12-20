@@ -1,0 +1,32 @@
+{
+  "type": "spacetime",
+  "title": "JEP522双卡表无锁切换：线程局部握手取代脏卡队列",
+  "subtitle": "业务线程仅写线程局部基址指向的主卡表（12 指令），精炼线程借 Handshake 交换后无锁清扫精炼表",
+  "badge": "双卡表时序",
+  "width": 1160,
+  "lane_height": 92,
+  "nodes": [
+    {"id": "mut", "label": "Mutator 线程", "role": "r15+card_table_base", "tone": "blue", "icon": "bolt"},
+    {"id": "ct", "label": "Card Table (A)", "role": "当前热写表", "tone": "green", "icon": "server"},
+    {"id": "ctrl", "label": "Refine Control", "role": "G1ConcurrentRefine", "tone": "amber", "icon": "clock"},
+    {"id": "rt", "label": "Refine Table (B)", "role": "当前清扫表", "tone": "teal", "icon": "server"}
+  ],
+  "events": [
+    {"node": "mut", "t": 1.0, "kind": "dot", "label": "12 指令条件标脏", "tone": "blue"},
+    {"node": "ctrl", "t": 2.8, "kind": "dot", "label": "1.SwapGlobalCT", "tone": "amber"},
+    {"node": "mut", "t": 4.2, "t2": 5.0, "kind": "gc_pause", "label": "2.Handshake 换基址", "pos": "above", "tone": "purple"},
+    {"node": "ctrl", "t": 6.2, "kind": "dot", "label": "3.同步GC线程+4.Snapshot", "tone": "amber"},
+    {"node": "rt", "t": 8.4, "kind": "dot", "label": "5.SweepRT 清扫完毕", "tone": "teal"}
+  ],
+  "messages": [
+    {"from": "mut", "to": "ct", "t1": 0.6, "t2": 1.8, "label": "movb [card], 0x00 (无锁)", "mono": true, "tone": "blue"},
+    {"from": "ctrl", "to": "ct", "t1": 2.5, "t2": 3.4, "label": "持 Threads_lock 互换全局指针", "tone": "amber"},
+    {"from": "ctrl", "to": "mut", "t1": 3.6, "t2": 4.5, "label": "Handshake::execute 改局部基址", "mono": true, "tone": "purple"},
+    {"from": "mut", "to": "rt", "t1": 5.4, "t2": 6.8, "label": "新写入直落干净表 B", "tone": "green"},
+    {"from": "ctrl", "to": "ct", "t1": 6.8, "t2": 8.8, "label": "并行扫描原表 A -> 更新 RSet / 置 0x02", "tone": "teal"}
+  ],
+  "callouts": [
+    {"node": "rt", "t": 7.6, "text": "写屏障彻底移除 StoreLoad 与 DCQ 入队；x64 仅 12 指令，吞吐提升 5–15%，代价为双表占堆 0.3906%。", "side": "bottom", "tone": "green"}
+  ],
+  "note": "来源：OpenJDK 27 g1BarrierSet.cpp、g1ConcurrentRefine.hpp/.cpp、g1BarrierSetAssembler_x86.cpp 与 JEP 522。"
+}

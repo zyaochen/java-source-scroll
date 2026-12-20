@@ -1,0 +1,30 @@
+{
+  "type": "state_machine",
+  "title": "G1CardSet五级记忆集粗化状态机取代旧三阶表",
+  "subtitle": "OpenJDK 27 以 ConcurrentHashTable + ContainerPtr 低两位标签动态升级容器，配合 5 区共享降内存",
+  "badge": "RSet状态机",
+  "width": 1160,
+  "row_height": 170,
+  "states": [
+    {"id": "free", "label": "Free (nullptr)", "sub": "Howl 桶初始空槽", "row": 0, "col": 0, "tone": "slate", "icon": "server"},
+    {"id": "inline", "label": "InlinePtr (0x0)", "sub": "8 B 指针内联 3–5 卡", "row": 0, "col": 1, "tone": "green", "icon": "crown"},
+    {"id": "aoc", "label": "ArrayOfCards (0x1)", "sub": "uint16 数组 10–256 卡", "row": 0, "col": 2, "tone": "blue", "icon": "server"},
+    {"id": "howl", "label": "Howl (0x3)", "sub": "最多 8 桶分层指针数组", "row": 1, "col": 1, "tone": "amber", "icon": "clock"},
+    {"id": "bitmap", "label": "BitMap (0x2)", "sub": "仅驻 Howl 桶内 512–8192 卡", "row": 1, "col": 0, "tone": "teal", "icon": "server"},
+    {"id": "full", "label": "Full (-1)", "sub": "全区/全桶标记，扫整块", "row": 1, "col": 2, "tone": "red", "icon": "crash"}
+  ],
+  "transitions": [
+    {"from": "free", "to": "inline", "label": "首张跨区脏卡写入", "tone": "green", "curve": -16},
+    {"from": "inline", "to": "aoc", "label": "超 (64-5)/bits 上限", "tone": "blue", "curve": -16},
+    {"from": "aoc", "to": "howl", "label": "顶层超 ArrayOfCards 上限", "tone": "amber", "curve": 18},
+    {"from": "howl", "to": "bitmap", "label": "桶内 Array 满升位图", "tone": "teal", "curve": -18},
+    {"from": "bitmap", "to": "full", "label": "桶位图达 90% 粗化", "tone": "red", "style": "dashed", "curve": 28},
+    {"from": "howl", "to": "full", "label": "整表卡数达 90% 粗化", "tone": "red", "curve": 16}
+  ],
+  "guards_title": "OpenJDK 27 G1CardSet 关键不变量与分组共享优化",
+  "guards": [
+    "32 MiB Region（65536 卡/16 bit）：InlinePtr 3 卡(8 B) -> AoC 256 卡(528 B) -> Howl 8 桶(每桶位图 1040 B) -> Full(58982 卡粗化)",
+    "JDK 25+ G1CSetCandidateGroup：最多 G1OldCSetGroupSize=5 个老年代区共用 1 份 G1CardSet，组内互指免记录（64 GiB 堆 RSet 2.0->0.75 GiB）"
+  ],
+  "note": "来源：OpenJDK 27 g1CardSet.hpp、g1CardSetContainers.hpp、g1CollectionSetCandidates.hpp 与 calc/15.py。"
+}

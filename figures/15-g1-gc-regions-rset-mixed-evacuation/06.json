@@ -1,0 +1,61 @@
+{
+  "type": "matrix_diff",
+  "title": "G1三大核心结构成本对照：内存占比、CPU与停顿边界",
+  "subtitle": "从原生内存、CPU 吞吐到 STW 边界量化 OpenJDK 27 G1 各子系统的工程取舍",
+  "badge": "成本矩阵",
+  "width": 1260,
+  "name_col_width": 190,
+  "name_col_title": "子系统 / 机制",
+  "columns": ["原生/堆内存开销", "CPU 与屏障成本", "停顿边界与失控触发", "OpenJDK 27 关键优化"],
+  "rows": [
+    {
+      "name": "JEP 522 双卡表",
+      "subtitle": "CardTable + RefineTable",
+      "badge": "固定占比",
+      "tone": "blue",
+      "cells": [
+        "堆 0.3906%（64 GiB 堆 256 MiB）",
+        "x64 12 指令，无 StoreLoad，吞吐 +5–15%",
+        "RSet 更新停顿预算 10%（20 ms 上限）",
+        "默认条件标脏，握手切换替代脏卡队列"
+      ]
+    },
+    {
+      "name": "G1CardSet 记忆集",
+      "subtitle": "五级容器 + 分组共享",
+      "badge": "随拓扑波动",
+      "tone": "green",
+      "cells": [
+        "Inline 8 B -> AoC 528 B -> 桶位图 1040 B",
+        "精炼线程并行扫精炼表，粗化后扫描变慢",
+        "Howl 90% 粗化为 Full 后扫整区拉长停顿",
+        "5 老年代区共用 1 表（64 GiB 堆 2.0->0.75 GiB）"
+      ]
+    },
+    {
+      "name": "Humongous 巨型区",
+      "subtitle": "> 50% Region 连续占用",
+      "badge": "高碎片风险",
+      "tone": "red",
+      "cells": [
+        "尾部死区最高近 50%（18 MiB 浪 14 MiB）",
+        "免年轻代拷贝，但持 Heap_lock 搜连续区",
+        "耗尽空闲区致转移失败并退化并行 Full GC",
+        "PR #27525 支持含引用巨型数组急回收"
+      ]
+    },
+    {
+      "name": "自适应 IHOP + Mixed",
+      "subtitle": "停顿预测 + 8 轮回收",
+      "badge": "闭环反馈",
+      "tone": "amber",
+      "cells": [
+        "预留 10% + 容忍浪费 5%（有效上限 85%）",
+        "并发线程约并行 1/4，目标 GC CPU 4%",
+        "分配毛刺误杀阈值或晋升过快穿 200 ms",
+        "G1IHOP 替代旧参数，CycleTracker 拆巨型峰值"
+      ]
+    }
+  ],
+  "note": "来源：OpenJDK 27 g1_globals.hpp、g1Arguments.cpp、g1CardSet.cpp、g1IHOPControl.cpp 与 calc/15.py。"
+}

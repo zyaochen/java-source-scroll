@@ -1,0 +1,34 @@
+{
+  "type": "spacetime",
+  "title": "Shenandoah 并发周期与 LRB 自愈读屏障时序",
+  "subtitle": "两次短安全点夹持并发标记、并发转移与并发更新引用，业务线程仅经 2 条指令快路径",
+  "badge": "并发时序",
+  "width": 1160,
+  "lane_height": 95,
+  "nodes": [
+    {"id": "ctrl", "label": "Control / VMThread", "role": "周期调度与安全点", "tone": "slate", "icon": "crown"},
+    {"id": "gc", "label": "ConcGC Workers", "role": "ConcGCThreads=N/4", "tone": "blue", "icon": "server"},
+    {"id": "mut", "label": "Mutator 业务线程", "role": "SATB + LRB + 双卡表", "tone": "green", "icon": "bolt"}
+  ],
+  "events": [
+    {"node": "ctrl", "t": 0.8, "t2": 1.3, "label": "Init Mark STW", "tone": "red", "kind": "gc_pause"},
+    {"node": "ctrl", "t": 4.2, "t2": 4.7, "label": "Final Mark STW", "tone": "red", "kind": "gc_pause"},
+    {"node": "ctrl", "t": 8.6, "t2": 9.0, "label": "Final Update STW", "tone": "red", "kind": "gc_pause"},
+    {"node": "gc", "t": 1.5, "t2": 4.0, "label": "并发扫 RSet + 标记", "tone": "blue", "kind": "commit"},
+    {"node": "gc", "t": 4.9, "t2": 6.8, "label": "并发转移 (CSet->to)", "tone": "amber", "kind": "commit"},
+    {"node": "gc", "t": 7.0, "t2": 8.4, "label": "并发更新引用+双卡表", "tone": "teal", "kind": "commit"}
+  ],
+  "messages": [
+    {"from": "ctrl", "to": "mut", "t1": 1.2, "t2": 1.6, "label": "gc_state |= MARKING", "tone": "blue"},
+    {"from": "mut", "to": "gc", "t1": 2.4, "t2": 3.2, "label": "SATB 写前旧值入队", "tone": "blue", "dashed": true},
+    {"from": "ctrl", "to": "mut", "t1": 4.6, "t2": 5.0, "label": "gc_state = HAS_FWD|EVAC", "tone": "amber"},
+    {"from": "mut", "to": "gc", "t1": 5.5, "t2": 6.2, "label": "LRB 遇 CSet 协助转移并 CAS 自愈", "tone": "green"},
+    {"from": "ctrl", "to": "mut", "t1": 6.9, "t2": 7.2, "label": "gc_state = HAS_FWD|UPDATE", "tone": "teal"},
+    {"from": "ctrl", "to": "mut", "t1": 8.9, "t2": 9.4, "label": "gc_state = 0 (STABLE)", "tone": "green"}
+  ],
+  "callouts": [
+    {"node": "mut", "t": 0.4, "text": "稳态快路径仅 testb+jz 2 条指令", "side": "bottom", "tone": "green"},
+    {"node": "mut", "t": 5.8, "text": "强不变式：入栈引用必指 to-space", "side": "bottom", "tone": "amber"}
+  ],
+  "note": "来源：OpenJDK 27 shenandoahConcurrentGC.cpp、shenandoahBarrierSet.inline.hpp 与 shenandoahBarrierSetAssembler_x86.cpp。"
+}

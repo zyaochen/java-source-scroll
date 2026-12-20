@@ -1,0 +1,27 @@
+{
+  "type": "decision_tree",
+  "title": "G1生产调优四问：先治巨型分配，再稳IHOP与停顿预算",
+  "subtitle": "按 GC 日志根因自顶向下排查，优先消除结构性碎片与错误固定参数，最后再微调阈值",
+  "badge": "调优决策树",
+  "width": 1180,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "日志是否高频出现 Humongous Allocation 与尾部碎片？"},
+    {"id": "o_hum", "kind": "recommend", "label": "先拆分大数组或调大 G1HeapRegionSize", "detail": "单对象控在 Region/2 以下，或按需升至 16/32 MiB 并观察急回收率", "tone": "blue"},
+    {"id": "q2", "kind": "question", "label": "是否出现 Evacuation Failure: Allocation 或 Full GC？"},
+    {"id": "o_ihop", "kind": "recommend", "label": "抬高 G1ReservePercent 并降 G1IHOP", "detail": "预留 15–20% 转移缓冲，提前启动并发标记或增加 ConcGCThreads", "tone": "amber"},
+    {"id": "q3", "kind": "question", "label": "Mixed GC 停顿是否反复击穿 MaxGCPauseMillis？"},
+    {"id": "o_mixed", "kind": "recommend", "label": "放宽 Mixed 轮次或审视停顿目标合理性", "detail": "上调 G1MixedGCCountTarget（如 12–16）或 G1HeapWastePercent（如 10%）", "tone": "green"},
+    {"id": "o_zgc", "kind": "recommend", "label": "若强约束 P99 < 10 ms，切换分代 ZGC", "detail": "G1 为 STW 转移架构，硬压极低目标只会缩死年轻代吞吐", "tone": "teal"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：同时设置 -Xmn 或 -XX:NewRatio", "detail": "固定年轻代长度会彻底关闭 G1 自适应停顿预测，直接导致停顿失控", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "o_hum", "label": "是", "tone": "blue"},
+    {"from": "q1", "to": "q2", "label": "否", "tone": "ink"},
+    {"from": "q2", "to": "o_ihop", "label": "是", "tone": "amber"},
+    {"from": "q2", "to": "q3", "label": "否", "tone": "ink"},
+    {"from": "q3", "to": "o_mixed", "label": "目标在 50–200 ms", "tone": "green"},
+    {"from": "q3", "to": "o_zgc", "label": "目标 < 10 ms", "tone": "teal"},
+    {"from": "o_mixed", "to": "warn", "label": "禁止项", "tone": "red"}
+  ],
+  "note": "来源：OpenJDK 27 g1Policy.cpp、g1_globals.hpp 与 Oracle HotSpot G1 调优规范。"
+}

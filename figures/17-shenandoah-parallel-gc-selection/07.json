@@ -1,0 +1,54 @@
+{
+  "type": "evolution_chain",
+  "title": "从 Brooks 指针到分代 Shenandoah 演进链",
+  "subtitle": "消除每对象 8 B 转发开销、落地分代并发收集并以无锁自转发替代阻塞 OOM 协议",
+  "badge": "Shenandoah 演进",
+  "width": 1160,
+  "cols": 3,
+  "steps": [
+    {
+      "era": "JDK 12 (JEP 189)",
+      "title": "Shenandoah 1.0：Brooks 指针 + 读写屏障",
+      "problem": "G1 转移仍为 STW，大堆停顿随存活集线性增长",
+      "breakthrough": "每个对象前加 8 B Brooks 指针，支持与业务并发拷贝",
+      "new_pain": "所有对象头涨 8 B、写/读/比较皆插屏障、吞吐与内存代价高",
+      "tone": "slate"
+    },
+    {
+      "era": "JDK 13–15 (JEP 379)",
+      "title": "Shenandoah 2.0：LRB 强不变式 + 复用 markWord",
+      "problem": "Brooks 指针占内存且同对象多副本要求昂贵的 eq 比较屏障",
+      "breakthrough": "转发指针塞入 markWord，LRB 确保入栈引用必指 to-space",
+      "new_pain": "单代 SATB 模式每轮全堆标记，短命突发分配易触发退化 GC",
+      "tone": "blue"
+    },
+    {
+      "era": "JDK 24–27 (JEP 404/521)",
+      "title": "分代转正 + 8 B 紧凑头 + 自转发位",
+      "problem": "单代 CPU 与内存余量要求高；旧 EvacOOM 协议阻塞全局线程",
+      "breakthrough": "JEP 521 正式支持分代双卡表、原地晋升与 markWord bit 2 自转发",
+      "new_pain": "需显式加 -XX:ShenandoahGCMode=generational；默认仍是单代",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "OpenJDK 27 配套演进：JEP 523 全环境默认 G1",
+      "detail": "移除 2 核 / 1792 MiB server-class 阈值，容器不再静默回退 Serial GC",
+      "tone": "amber"
+    },
+    {
+      "title": "零屏障对照组：JEP 318 Epsilon GC",
+      "detail": "仅分配不回收（EpsilonBarrierSet 空实现），用于量化各收集器屏障纯开销",
+      "tone": "teal"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "关键迁移提醒",
+      "text": "OpenJDK 27 中 Shenandoah 默认仍为 satb 单代；线上生产应显式传 -XX:ShenandoahGCMode=generational。",
+      "tone": "red"
+    }
+  ],
+  "note": "来源：JEP 189、JEP 318、JEP 379、JEP 404、JEP 521、JEP 523 及 OpenJDK 27 shenandoahForwarding.inline.hpp。"
+}

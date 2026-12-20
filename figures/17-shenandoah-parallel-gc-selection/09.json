@@ -1,0 +1,31 @@
+{
+  "type": "spacetime",
+  "title": "退化风暴与 Parallel 缩容误判 Full GC 时序",
+  "subtitle": "对照三起公开事故与 32 GiB 突发算例中并发分配失衡与阈值误判如何滑入 STW 长停顿",
+  "badge": "故障时序",
+  "width": 1160,
+  "lane_height": 95,
+  "nodes": [
+    {"id": "shen", "label": "Shenandoah 退化链", "role": "PR #15500/#23552", "tone": "amber", "icon": "bolt"},
+    {"id": "par", "label": "Parallel 缩容误判", "role": "PR #29673/Keycloak", "tone": "red", "icon": "crash"},
+    {"id": "gen", "label": "32 GiB 分代对照组", "role": "GenShen vs SATB", "tone": "green", "icon": "server"}
+  ],
+  "events": [
+    {"node": "shen", "t": 1.0, "t2": 2.2, "label": "并发标记遇分配失败", "tone": "amber", "kind": "dot"},
+    {"node": "shen", "t": 2.6, "t2": 4.2, "label": "Young Degen (~200 ms)", "tone": "amber", "kind": "gc_pause"},
+    {"node": "shen", "t": 4.8, "t2": 8.6, "label": "旧版即升 Full (>2 s) 或死循环", "tone": "red", "kind": "crash"},
+    {"node": "par", "t": 1.2, "t2": 2.6, "label": "Eden 缩至 16 MiB (阈值 8 MiB)", "tone": "amber", "kind": "dot"},
+    {"node": "par", "t": 3.0, "t2": 8.4, "label": "9 MiB 分配跳 Young -> 千次 Full GC", "tone": "red", "kind": "gc_pause"},
+    {"node": "gen", "t": 1.2, "t2": 3.0, "label": "4 GiB/s 突发 0.65 s 耗 2.6 GiB", "tone": "green", "kind": "commit"},
+    {"node": "gen", "t": 4.5, "t2": 8.2, "label": "峰值 17.8 GiB < 32 GiB 零退化", "tone": "green", "kind": "commit"}
+  ],
+  "messages": [
+    {"from": "shen", "to": "gen", "t1": 3.5, "t2": 4.8, "label": "PR #23552 改连续 2 次无进展再升 Full", "tone": "blue", "dashed": true},
+    {"from": "par", "to": "gen", "t1": 5.2, "t2": 6.6, "label": "PR #29673 改用 max_eden/2 = 666.7 MiB", "tone": "teal", "dashed": true}
+  ],
+  "callouts": [
+    {"node": "shen", "t": 6.6, "text": "PR #15500 以 full_gc_count() 及时抛 OOME", "side": "top", "tone": "red"},
+    {"node": "gen", "t": 6.8, "text": "单代 SATB 4.5 s 峰值 33.2 GiB 缺口 1.2 GiB", "side": "bottom", "tone": "amber"}
+  ],
+  "note": "来源：JDK PR #15500、#23552、#29673、Keycloak #29033 与 calc/17.py 32 GiB 算例。"
+}

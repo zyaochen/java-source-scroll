@@ -1,0 +1,61 @@
+{
+  "type": "log_tape",
+  "title": "六十四位染色指针低十六位元数据与x86重叠零位",
+  "subtitle": "zpointer 低 16 位存 12 位活跃颜色加 4 位保留；x86 借 8 B 对齐低 3 位零实现单条 shrq 校验并解包",
+  "badge": "位布局",
+  "width": 1220,
+  "panels": [
+    {
+      "label": "视图 A：低 16 位元数据切片（zAddress.hpp：RRRR MM mm FF rr 0000）",
+      "replicas": [
+        {
+          "label": "64 位 zpointer",
+          "role": "全位宽划分",
+          "tone": "blue",
+          "entries": [
+            {"idx": "b63..61", "cmd": "零填充(3b)", "state": "ghost"},
+            {"idx": "b60..16", "cmd": "基址+偏移", "state": "committed"},
+            {"idx": "b15..12", "cmd": "RRRR(4b)", "state": "normal"},
+            {"idx": "b11..10", "cmd": "MM Old", "state": "normal"},
+            {"idx": "b9..8", "cmd": "mm Young", "state": "normal"},
+            {"idx": "b7..6", "cmd": "FF Final", "state": "normal"},
+            {"idx": "b5..4", "cmd": "rr Remset", "state": "conflict"},
+            {"idx": "b3..0", "cmd": "0000 保留", "state": "ghost"}
+          ]
+        }
+      ],
+      "callout": "x86-64 支持 42–44 位偏移（4–16 TiB 堆）加 1 位 HeapBase，左移最多 16 位仅占 61 位。"
+    },
+    {
+      "label": "视图 B：x86-64 重叠 3 位对齐零与 shrq+ja 单步解包（ZPointerLoadShiftTable）",
+      "replicas": [
+        {
+          "label": "Remapped00",
+          "role": "shift = 13",
+          "tone": "green",
+          "entries": [
+            {"idx": "b57..16", "cmd": "B+a43..a3", "state": "committed"},
+            {"idx": "b15..13", "cmd": "000(重叠零)", "state": "committed"},
+            {"idx": "b12", "cmd": "1 -> CF", "state": "normal"},
+            {"idx": "b11..4", "cmd": "MMmmFFrr", "state": "ghost"},
+            {"idx": "b3..0", "cmd": "0000", "state": "ghost"}
+          ]
+        },
+        {
+          "label": "Remapped11",
+          "role": "shift = 16",
+          "tone": "teal",
+          "entries": [
+            {"idx": "b60..19", "cmd": "B+a43..a3", "state": "committed"},
+            {"idx": "b18..16", "cmd": "000(无重叠)", "state": "committed"},
+            {"idx": "b15", "cmd": "1 -> CF", "state": "normal"},
+            {"idx": "b14..4", "cmd": "000MMmmFFrr", "state": "ghost"},
+            {"idx": "b3..0", "cmd": "0000", "state": "ghost"}
+          ]
+        }
+      ],
+      "callout": "执行 shrq reg, imm8 后：好指针 CF=1、空指针 ZF=1 均跳过 ja；仅非空坏指针 CF=0 且 ZF=0 跳慢路径。"
+    }
+  ],
+  "note": "来源：OpenJDK 27 zAddress.hpp、zAddress_x86.cpp、zBarrierSetAssembler_x86.cpp 与 calc/16.py。"
+}

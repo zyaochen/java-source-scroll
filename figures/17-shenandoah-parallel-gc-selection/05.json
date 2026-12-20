@@ -1,0 +1,54 @@
+{
+  "type": "log_tape",
+  "title": "Parallel GC 分代布局与 512 KiB 平行压缩块",
+  "subtitle": "零读屏障极简写后卡表 + 密集前缀跳过 + 影子区解除压缩依赖，换取 99% 吞吐目标",
+  "badge": "内存剖面",
+  "width": 1260,
+  "panels": [
+    {
+      "label": "堆地址布局：PSOldGen 低地址 + PSYoungGen 高地址（单次指针比较即判 is_in_young）",
+      "replicas": [
+        {
+          "label": "Java 连续堆",
+          "role": "GCTimeRatio=99",
+          "tone": "blue",
+          "entries": [
+            {"idx": "Old低", "term": "Dense", "cmd": "免移动密集前缀", "state": "committed"},
+            {"idx": "Old高", "term": "512K", "cmd": "PSParallelCompact", "state": "normal"},
+            {"idx": "Eden", "term": "NUMA", "cmd": "TLAB 指针碰撞", "state": "committed"},
+            {"idx": "From", "term": "S0", "cmd": "PSScavenge 源", "state": "normal"},
+            {"idx": "To", "term": "S1", "cmd": "PSScavenge 目的", "state": "normal"}
+          ]
+        }
+      ],
+      "callout": "写屏障仅 2–3 条指令标脏 512 B PSCardTable，无 SATB、无读屏障、无并发线程抢核。"
+    },
+    {
+      "label": "PSParallelCompact 并行滑动压缩（64K 字 = 512 KiB 固定块，RegionData + ParMarkBitMap 1/64）",
+      "replicas": [
+        {
+          "label": "目标块队列",
+          "role": "dc=0 可领",
+          "tone": "green",
+          "entries": [
+            {"idx": "R0..Rk", "term": "dense", "cmd": "原地不动", "state": "committed"},
+            {"idx": "Rk+1", "term": "dc=0", "cmd": "Worker 直接填满", "state": "committed"},
+            {"idx": "Rk+2", "term": "dc=1", "cmd": "等源块搬空", "state": "normal"},
+            {"idx": "Rk+3", "term": "dc=2", "cmd": "空闲核建影子块", "state": "conflict"}
+          ]
+        },
+        {
+          "label": "影子区路径",
+          "role": "防长尾串行",
+          "tone": "amber",
+          "entries": [
+            {"idx": "Shadow", "term": "暂存拷贝", "cmd": "先填到临时影子块", "state": "normal"},
+            {"idx": "CopyBack", "term": "源空回拷", "cmd": "一次性拷回目标块", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "ParMarkBitMap 仅保留 _beg_bits（1.5625% 堆），全套 mtGC 元数据总计 1.90% 堆。"
+    }
+  ],
+  "note": "来源：OpenJDK 27 parallelScavengeHeap.cpp、psScavenge.cpp、psParallelCompact.cpp 与 parMarkBitMap.hpp。"
+}

@@ -1,0 +1,30 @@
+{
+  "type": "state_machine",
+  "title": "转移失败到并行FullGC的退化链与区域钉住分流路径",
+  "subtitle": "OpenJDK 27 区分区域钉住与目标空间耗尽：钉住原地保留重试，空间耗尽则逐级升级至四阶段并行 Full GC",
+  "badge": "退化状态机",
+  "width": 1160,
+  "row_height": 175,
+  "states": [
+    {"id": "normal", "label": "Young / Mixed 转移", "sub": "按 200 ms 目标并行拷贝", "row": 0, "col": 0, "tone": "green", "icon": "crown"},
+    {"id": "pinned", "label": "Evacuation Failure: Pinned", "sub": "JEP 423 JNI 钉住区原地留存", "row": 0, "col": 1, "tone": "amber", "icon": "clock"},
+    {"id": "alloc_fail", "label": "Evacuation Failure: Allocation", "sub": "旧称 To-space Exhausted", "row": 0, "col": 2, "tone": "red", "icon": "crash"},
+    {"id": "expand", "label": "尝试扩堆分配", "sub": "expand_and_allocate 未达 Xmx", "row": 1, "col": 0, "tone": "blue", "icon": "server"},
+    {"id": "full", "label": "并行 Full GC (JEP 307)", "sub": "Mark->Prepare->Adjust->Compact", "row": 1, "col": 1, "tone": "red", "icon": "crash"},
+    {"id": "max_full", "label": "最大压缩 Full GC / OOM", "sub": "清空全部 SoftRef，仍败抛 OOM", "row": 1, "col": 2, "tone": "purple", "icon": "crash"}
+  ],
+  "transitions": [
+    {"from": "normal", "to": "pinned", "label": "pinned_count > 0", "tone": "amber", "curve": -16},
+    {"from": "pinned", "to": "normal", "label": "解钉后重试(最多 8 轮)", "tone": "green", "style": "dashed", "curve": 28},
+    {"from": "normal", "to": "alloc_fail", "label": "空闲区耗尽无目标页", "tone": "red", "curve": -38},
+    {"from": "alloc_fail", "to": "expand", "label": "分配失败进入 safepoint", "tone": "blue", "curve": 16},
+    {"from": "expand", "to": "full", "label": "扩堆失败触发压缩", "tone": "red", "curve": -16},
+    {"from": "full", "to": "max_full", "label": "常规压缩仍无连续空间", "tone": "purple", "curve": -16}
+  ],
+  "guards_title": "OpenJDK 27 退化防线关键参数与源码锚点",
+  "guards": [
+    "g1YoungCollector.cpp：自转发修复失败区对象并转 Old；存活率 < G1RetainRegionLiveThresholdPercent(85%) 时加入 retained 候选",
+    "g1CollectedHeap.cpp::satisfy_failed_allocation()：依次执行扩堆 -> 常规并行 Full GC -> 最大压缩 Full GC（清 SoftRef）-> OOM"
+  ],
+  "note": "来源：OpenJDK 27 g1YoungCollector.cpp、g1CollectedHeap.cpp、g1FullCollector.cpp 与 JEP 307/423。"
+}

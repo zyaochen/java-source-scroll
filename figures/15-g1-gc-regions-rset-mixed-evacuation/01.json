@@ -1,0 +1,54 @@
+{
+  "type": "evolution_chain",
+  "title": "G1内核演进：从单卡表DCQ到双卡表与全环境默认",
+  "subtitle": "JDK 9 至 JDK 27 围绕全并行保底、记忆集降噪、写屏障去同步与全场景默认的演进脉络",
+  "badge": "演进链",
+  "width": 1180,
+  "cols": 3,
+  "steps": [
+    {
+      "era": "JDK 9–17",
+      "title": "默认收集器 + 并行保底 + 可中止混合回收",
+      "problem": "旧版单线程 Full GC 长尾达数十秒，Mixed GC 不可中断易击穿停顿目标",
+      "breakthrough": "JEP 248 默认化，JEP 307 四阶段并行 Full GC，JEP 344 可中止 CSet，JEP 346 空闲归还",
+      "new_pain": "每 Region 独立 RSet 耗原生内存，JNI 临界区锁死全局 GC，写后屏障约 50 指令",
+      "tone": "slate"
+    },
+    {
+      "era": "JDK 22–25",
+      "title": "区域钉住 + 延迟展开 + 老年代分组记忆集",
+      "problem": "GCLocker 阻塞引发假 OOM，C2 早期屏障展开增 10–20% 编译耗时，RSet 膨胀",
+      "breakthrough": "JEP 423 区域钉住消全局锁，JEP 475 延迟展开，JDK 25 共享 G1CardSet 降 62.5% 内存",
+      "new_pain": "业务线程与并发精炼线程仍争抢单卡表与脏卡队列，吞吐落后 Parallel GC",
+      "tone": "blue"
+    },
+    {
+      "era": "JDK 26–27",
+      "title": "JEP 522 双卡表 + 12 指令屏障 + 全环境默认",
+      "problem": "单卡表 StoreLoad 与 DCQ 同步限制吞吐，旧 IHOP 易受短间隔离群毛刺误导",
+      "breakthrough": "双卡表握手切换缩屏障至 12 指令提速 5–15%，JEP 523 全环境默认，G1IHOP 周期建模",
+      "new_pain": "双卡表固定占堆 0.3906% 原生内存，超大堆亚毫秒停顿仍需让位分代 ZGC",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "吞吐与停顿均衡主力（G1 GC）",
+      "detail": "JEP 522 + 523 后 10–200 ms 目标区综合最优，全容器与大堆开箱即用",
+      "tone": "teal"
+    },
+    {
+      "title": "亚毫秒极低停顿路线（分代 ZGC / Shenandoah）",
+      "detail": "百 GiB 堆要求 P99 < 10 ms 且 CPU 余量充足时，以读屏障换取并发转移",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "OpenJDK 27 基线",
+      "text": "来源：jdk-27.0.1.1-ga（JEP 248/307/344/346/423/475/522/523、PR #22015/#23739/#31189）。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：OpenJDK 27 g1Arguments.cpp、g1BarrierSet.hpp、g1IHOPControl.cpp 及相关 JEP 规范。"
+}

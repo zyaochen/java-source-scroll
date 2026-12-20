@@ -1,0 +1,78 @@
+{
+  "type": "matrix_diff",
+  "title": "五大收集器原生成本、对象头压缩与停顿边界横向对照",
+  "subtitle": "基于 OpenJDK 27（jdk-27.0.1.1-ga）默认配置与 calc/17.py 复算口径",
+  "badge": "五大收集器对照",
+  "width": 1320,
+  "name_col_width": 200,
+  "name_col_title": "收集器",
+  "columns": ["屏障与并发能力", "压缩指针 + COH", "mtGC 元数据占比", "默认吞吐与停顿边界", "最佳生产水位"],
+  "rows": [
+    {
+      "name": "Serial GC",
+      "subtitle": "-XX:+UseSerialGC",
+      "badge": "小堆省内存",
+      "tone": "slate",
+      "cells": [
+        "仅单卡表写后屏障；单线程全 STW 拷贝+滑动压缩",
+        "支持 32b COOPS + 8 B COH（Full GC <=8 TiB）",
+        "0.33%（512 MiB 堆仅 1.67 MiB）",
+        "单核无锁开销；4 GiB 50% 活集 Full GC 约 1.33 s",
+        "<=2 GiB、1–2 vCPU 容器、FaaS/CLI 批工具"
+      ]
+    },
+    {
+      "name": "Parallel GC",
+      "subtitle": "-XX:+UseParallelGC",
+      "badge": "吞吐极限",
+      "tone": "teal",
+      "cells": [
+        "仅单卡表写后屏障；多线程 STW 拷贝+512 KiB 块压缩",
+        "支持 32b COOPS + 8 B COH（Full GC <=8 TiB）",
+        "1.90%（16 GiB 堆 310.6 MiB）",
+        "GCTimeRatio=99 (<=1%)；16 GiB Full 约 667 ms",
+        "离线计算、ETL、编译器（比 G1 快 10–30%）"
+      ]
+    },
+    {
+      "name": "G1 GC",
+      "subtitle": "JDK 27 全环境默认",
+      "badge": "均衡默认",
+      "tone": "blue",
+      "cells": [
+        "SATB 写前 + JEP 522 双卡表写后（x64 12 指令）；STW 转移",
+        "支持 32b COOPS + 8 B COH（Full GC <=8 TiB）",
+        "静底 2.15%，含 RSet 典型 4.15–7.15%",
+        "GCTimeRatio=24 (4%)；目标停顿 200 ms",
+        "4–64 GiB 通用微服务、P99 50–200 ms 业务"
+      ]
+    },
+    {
+      "name": "分代 Shenandoah",
+      "subtitle": "GCMode=generational",
+      "badge": "<=32 GiB 低延迟",
+      "tone": "green",
+      "cells": [
+        "SATB + 双卡表 + 2 指令快路径 LRB；并发标记与并发转移",
+        "支持 32b COOPS + 8 B COH（比 ZGC 省 29–40% 活集）",
+        "3.52%（1/32 位图 + 2/512 双卡表，16 GiB 576 MiB）",
+        "GCTimeRatio=70 (1.41%)；停顿 <1–5 ms，防退化",
+        "4–32 GiB 延迟敏感且内存紧张的容器与网关"
+      ]
+    },
+    {
+      "name": "分代 ZGC",
+      "subtitle": "-XX:+UseZGC",
+      "badge": ">32 GiB 亚毫秒",
+      "tone": "purple",
+      "cells": [
+        "64 位染色指针 + 读/写自愈屏障；全阶段并发转移",
+        "禁用 CompressedOops（64b 引用）；支持 8 B COH",
+        "ZPage/位图/记集约 2–4%（但 64b 引用扩活集 33–67%）",
+        "亚毫秒停顿（<0.5 ms），需留足分配余量防 Allocation Stall",
+        "16 GiB–数 TiB 超大堆、P99 <5 ms 且内存充裕"
+      ]
+    }
+  ],
+  "note": "来源：OpenJDK 27 gcConfig.cpp、zArguments.cpp、g1Arguments.cpp、shenandoahGenerationalMode.cpp 与 calc/17.py。"
+}

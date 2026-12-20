@@ -1,0 +1,37 @@
+{
+  "type": "quorum_ring",
+  "title": "分代ZGC三档ZPage与NUMA单分区内存映射拓扑",
+  "subtitle": "2 MiB Granule 构成 Small/Medium/Large 三档页，经 ZMappedCache 按 NUMA 分区单视图映射至 memfd",
+  "badge": "内存拓扑",
+  "mode": "quorum",
+  "width": 1260,
+  "body_height": 500,
+  "nodes": [
+    {"id": "small", "label": "Small Page", "tag": "2 MiB · ≤256 KiB", "x": 0.14, "y": 0.22, "tone": "blue"},
+    {"id": "medium", "label": "Medium Page", "tag": "4–32 MiB · ≤4 MiB", "x": 0.48, "y": 0.18, "tone": "teal"},
+    {"id": "large", "label": "Large Page", "tag": "2 MiB 倍数 · 不转移", "x": 0.84, "y": 0.22, "tone": "amber"},
+    {"id": "numa0", "label": "NUMA Partition 0", "tag": "ZMappedCache 红黑树", "x": 0.24, "y": 0.62, "tone": "green"},
+    {"id": "numa1", "label": "NUMA Partition 1", "tag": "ZMappedCache 红黑树", "x": 0.74, "y": 0.62, "tone": "green"},
+    {"id": "backing", "label": "Linux memfd/hugetlbfs", "tag": "单视图 mmap + punch_hole", "x": 0.49, "y": 0.88, "tone": "purple"}
+  ],
+  "groups": [
+    {"label": "可并发转移页（含 ZForwarding）", "members": ["small", "medium"], "tone": "blue"},
+    {"label": "每节点独立虚拟地址缓存与物理提交", "members": ["numa0", "numa1"], "tone": "green"}
+  ],
+  "edges": [
+    {"from": "small", "to": "numa0", "label": "本地优先", "tone": "blue"},
+    {"from": "medium", "to": "numa0", "label": "区间快配", "tone": "teal"},
+    {"from": "medium", "to": "numa1", "label": "跨区回退", "tone": "teal", "dashed": true},
+    {"from": "large", "to": "numa1", "label": "多分区拼装", "tone": "amber"},
+    {"from": "numa0", "to": "backing", "label": "16:1 虚实比", "tone": "purple"},
+    {"from": "numa1", "to": "backing", "label": "300 s 解提交", "tone": "purple"}
+  ],
+  "side_notes": [
+    {
+      "title": "无多重映射",
+      "text": "每个 2 MiB Granule 仅 mmap 一次，消除单代三倍 RSS 虚报；但 warn_max_map_count 仍按 1.8×Xmx(MiB) 告警。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：OpenJDK 27 zPage.hpp、zHeuristics.cpp、zPageAllocator.cpp、zPhysicalMemoryBacking_linux.cpp。"
+}

@@ -1,0 +1,80 @@
+{
+  "type": "matrix_diff",
+  "title": "单代ZGC与JDK27分代ZGC六维机制代际对照",
+  "subtitle": "JEP 439→474→490 移除非分代模式并叠加 JDK 25–27 分配器重构后的全链路代差",
+  "badge": "代际对照",
+  "width": 1200,
+  "name_col_title": "机制维度",
+  "name_col_width": 185,
+  "col_weights": [1.0, 1.15, 1.1],
+  "columns": ["单代 ZGC（JDK 11–20）", "分代 ZGC（OpenJDK 27）", "工程收益与取舍"],
+  "rows": [
+    {
+      "name": "染色指针位布局",
+      "subtitle": "64 位 oop 元数据位置",
+      "badge": "低位重构",
+      "tone": "blue",
+      "cells": [
+        "高位第 42–45 位存 4 位元数据（Marked0/1/Remapped/Finalizable）",
+        "低 16 位存 12 位活跃颜色 + 4 位保留，高位存 42–44 位偏移与基址",
+        "释放更多元数据位容纳双代状态，x86 借对齐零缩为 shrq+ja"
+      ]
+    },
+    {
+      "name": "虚拟映射与 RSS",
+      "subtitle": "Linux mmap 视图数",
+      "badge": "去三倍虚报",
+      "tone": "green",
+      "cells": [
+        "3 个虚拟视图多重 mmap 同一物理页，top/ps RSS 虚报 3 倍",
+        "单视图 mmap（zPhysicalMemoryBacking_linux.cpp），无多重映射",
+        "消除三倍 RSS 误杀与页表膨胀，但解包需移位指令"
+      ]
+    },
+    {
+      "name": "读写屏障组合",
+      "subtitle": "Mutator 拦截形态",
+      "badge": "双屏障",
+      "tone": "purple",
+      "cells": [
+        "仅读屏障（无写屏障、无跨代记忆集），单条 test+jz 检查",
+        "读屏障（2 指令）+ 写屏障（32 槽缓冲 + 双位图记忆集）",
+        "单次写变重，但免去年轻对象陪老年代全堆扫描"
+      ]
+    },
+    {
+      "name": "页缓存与 Medium 页",
+      "subtitle": "JDK 25–27 核心升级",
+      "badge": "红黑树",
+      "tone": "teal",
+      "cells": [
+        "ZPageCache 按页缓存，Medium 固定 32 MiB，跨 NUMA 转移",
+        "ZMappedCache 红黑树按 NUMA 分区，Medium 4–32 MiB 多档范围",
+        "减少虚拟地址碎片与 mmap 次数，保持对象 NUMA 亲和"
+      ]
+    },
+    {
+      "name": "非强引用与类卸载",
+      "subtitle": "Reference 处理时机",
+      "badge": "仅 Major",
+      "tone": "amber",
+      "cells": [
+        "每轮全堆 GC 均处理 Soft/Weak/Phantom 引用与类卸载",
+        "仅在 ZGenerationOld 阶段 4 处理，Minor GC 一律跳过",
+        "缩短 Minor 耗时，但高吞吐 JNI DirectByteBuffer 易堆外积压"
+      ]
+    },
+    {
+      "name": "吞吐与堆需求",
+      "subtitle": "JEP 439 Cassandra 实测",
+      "badge": "4x 吞吐",
+      "tone": "green",
+      "cells": [
+        "全堆扫描易发 Allocation Stall，需大堆换取并发回收窗口",
+        "1/4 堆实现 4 倍吞吐，P99.9 停顿维持亚毫秒",
+        "非分代模式已由 JEP 490 彻底删除，-XX:+UseZGC 即分代"
+      ]
+    }
+  ],
+  "note": "来源：OpenJDK 27 源码、JEP 333/376/439/474/490 与 PR #24547/#25381。"
+}

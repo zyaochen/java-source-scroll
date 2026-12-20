@@ -1,0 +1,32 @@
+{
+  "type": "state_machine",
+  "title": "读屏障自愈与写屏障双缓冲的单调颜色升级状态机",
+  "subtitle": "所有屏障遵循 LoadGood < MarkGood < StoreGood 单调升级，CAS 失败仅允许向更强状态收敛",
+  "badge": "状态机",
+  "width": 1180,
+  "row_height": 150,
+  "states": [
+    {"id": "raw_null", "label": "Raw Null (0)", "sub": "年轻代新建字段零值", "row": 0, "col": 0, "tone": "slate"},
+    {"id": "load_bad", "label": "Load-Bad 旧色", "sub": "颜色翻转后尚未重映射", "row": 0, "col": 1, "tone": "red"},
+    {"id": "load_good", "label": "Load-Good", "sub": "RRRR 匹配 · 双 r=11", "row": 0, "col": 2, "tone": "blue"},
+    {"id": "mark_good", "label": "Mark-Good", "sub": "LoadGood + MM/mm · 双 r=11", "row": 1, "col": 2, "tone": "teal"},
+    {"id": "store_good", "label": "Store-Good", "sub": "MarkGood + 单 r(当前代)", "row": 1, "col": 1, "tone": "green"},
+    {"id": "remset", "label": "ZRememberedSet", "sub": "32 槽缓冲刷入 _bitmap[2]", "row": 1, "col": 0, "tone": "purple"}
+  ],
+  "transitions": [
+    {"from": "raw_null", "to": "store_good", "label": "晋升屏障 / 原子写自愈", "tone": "slate"},
+    {"from": "load_bad", "to": "load_good", "label": "读屏障查表转移 + CAS 自愈", "tone": "blue"},
+    {"from": "load_good", "to": "mark_good", "label": "标记/弱引用屏障染 MM/mm", "tone": "teal"},
+    {"from": "mark_good", "to": "store_good", "label": "写屏障覆盖置单 r", "tone": "green"},
+    {"from": "load_bad", "to": "store_good", "label": "写前重映射 + 入缓冲", "tone": "amber", "dashed": true},
+    {"from": "store_good", "to": "remset", "label": "StoreBarrierBuffer 满(32)批刷", "tone": "purple"},
+    {"from": "store_good", "to": "load_bad", "label": "Relocate Start 翻转 RRRR", "tone": "red", "dashed": true}
+  ],
+  "guards_title": "屏障正确性守卫（zBarrier.inline.hpp）",
+  "guards": [
+    "单调性断言：assert_transition_monotonicity 禁止 CAS 自愈将强好指针降级为弱好指针。",
+    "双 r=11 陷阱：非写屏障自愈故意置双 r=11，确保老年代字段下次写入必入写屏障慢路径记入记忆集。",
+    "双重重映射坏指针判代：若 rr==11 必属老年代转发表；若单 r 则查年轻代转发表与老年代互斥定位。"
+  ],
+  "note": "来源：OpenJDK 27 zBarrier.inline.hpp、zAddress.inline.hpp、zStoreBarrierBuffer.hpp。"
+}

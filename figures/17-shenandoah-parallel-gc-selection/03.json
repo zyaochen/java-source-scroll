@@ -1,0 +1,37 @@
+{
+  "type": "state_machine",
+  "title": "Shenandoah 堆区状态与退化升级 Full GC 路径",
+  "subtitle": "堆区状态机阻止巨型区与 Pin 区进入回收集，分配失败沿 Duff 设备逐级降级",
+  "badge": "状态机",
+  "width": 1160,
+  "row_height": 120,
+  "states": [
+    {"id": "empty_u", "label": "Empty Uncommitted", "sub": "未提交物理页", "row": 0, "col": 0, "tone": "slate"},
+    {"id": "empty_c", "label": "Empty Committed", "sub": "已提交空闲区", "row": 0, "col": 1, "tone": "teal"},
+    {"id": "regular", "label": "Regular", "sub": "常规 TLAB 分配", "row": 0, "col": 2, "tone": "blue"},
+    {"id": "cset", "label": "Collection Set", "sub": "待并发转移区", "row": 0, "col": 3, "tone": "amber"},
+    {"id": "humongous", "label": "Humongous / Pinned", "sub": "不可进 CSet 移动", "row": 1, "col": 1, "tone": "purple"},
+    {"id": "trash", "label": "Trash", "sub": "纯垃圾待回收", "row": 1, "col": 2, "tone": "green"},
+    {"id": "degen", "label": "Degenerated GC", "sub": "STW 续跑未完阶段", "row": 1, "col": 3, "tone": "red", "icon": "bolt"},
+    {"id": "full", "label": "Full GC 兜底", "sub": "连续 2 次无进展升级", "row": 1, "col": 0, "tone": "red", "icon": "crash"}
+  ],
+  "transitions": [
+    {"from": "empty_u", "to": "empty_c", "label": "commit", "tone": "teal"},
+    {"from": "empty_c", "to": "empty_u", "label": "延迟 5 min uncommit", "tone": "slate", "dashed": true, "curve": 24},
+    {"from": "empty_c", "to": "regular", "label": "TLAB/GCLAB", "tone": "blue"},
+    {"from": "empty_c", "to": "humongous", "label": ">1 Region 或 JNI Pin", "tone": "purple"},
+    {"from": "regular", "to": "cset", "label": "垃圾率 >25% 选入", "tone": "amber"},
+    {"from": "regular", "to": "trash", "label": "100% 立即垃圾", "tone": "green"},
+    {"from": "cset", "to": "trash", "label": "转移+更新引用完成", "tone": "green"},
+    {"from": "trash", "to": "empty_c", "label": "异步回收元数据", "tone": "teal"},
+    {"from": "cset", "to": "degen", "label": "分配失败触发退化", "tone": "red"},
+    {"from": "degen", "to": "full", "label": "连续 2 次无进展或 CSet 被 Pin", "tone": "red", "dashed": true, "curve": 58}
+  ],
+  "guards_title": "OpenJDK 27 状态与退化硬约束（shenandoahHeapRegion.hpp / shenandoahCollectorPolicy.hpp）",
+  "guards": [
+    "仅 Regular 非 Pin 堆区允许进入 Collection Set；Humongous 巨型对象(>1 Region)与 JNI Critical Pin 区仅在 Full GC 移动。",
+    "Degenerated GC 按 Duff 设备入口续跑（outside_cycle -> roots -> mark -> evac -> update_refs），保留已完成的并发工作。",
+    "分代模式连续 2 次无进展退化（CONSECUTIVE_BAD_DEGEN_PROGRESS_THRESHOLD=2）才升级整堆 Full GC；连续 5 次 Full GC 无进展抛 OOME。"
+  ],
+  "note": "来源：OpenJDK 27 shenandoahHeapRegion.hpp、shenandoahDegeneratedGC.cpp 与 shenandoahCollectorPolicy.hpp。"
+}

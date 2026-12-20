@@ -1,0 +1,34 @@
+{
+  "type": "spacetime",
+  "title": "分代ZGC并发周期时序：三次极短停顿与双代协作",
+  "subtitle": "Minor 含 3 次亚毫秒 STW 停顿，Major 由老年代承接并独占非强引用处理与类卸载",
+  "badge": "并发时序",
+  "width": 1220,
+  "lane_height": 95,
+  "nodes": [
+    {"id": "mutator", "label": "Mutator 线程", "role": "分配与读/写屏障", "tone": "blue"},
+    {"id": "minor", "label": "ZDriverMinor", "role": "年轻代 8 阶段", "tone": "green"},
+    {"id": "major", "label": "ZDriverMajor", "role": "老年代 10 阶段", "tone": "purple"},
+    {"id": "director", "label": "ZDirector", "role": "启发式与扩线程", "tone": "amber"}
+  ],
+  "events": [
+    {"node": "minor", "t": 1.2, "t2": 1.5, "label": "STW1 MarkStart", "tone": "red", "kind": "gc_pause"},
+    {"node": "minor", "t": 3.4, "t2": 3.7, "label": "STW2 MarkEnd", "tone": "red", "kind": "gc_pause"},
+    {"node": "minor", "t": 5.0, "t2": 5.3, "label": "STW3 RelocStart", "tone": "red", "kind": "gc_pause"},
+    {"node": "major", "t": 6.8, "t2": 7.1, "label": "Old MarkEnd", "tone": "red", "kind": "gc_pause"},
+    {"node": "major", "t": 8.6, "t2": 8.9, "label": "Old RelocStart", "tone": "red", "kind": "gc_pause"}
+  ],
+  "messages": [
+    {"from": "director", "to": "minor", "t1": 0.4, "t2": 0.9, "label": "评估分配率触发 Minor", "tone": "amber"},
+    {"from": "minor", "to": "mutator", "t1": 1.5, "t2": 2.3, "label": "翻转 mm/rr + 切记忆集位图", "tone": "green"},
+    {"from": "mutator", "to": "minor", "t1": 2.4, "t2": 3.2, "label": "并发栈水印 + 写缓冲批刷", "tone": "blue"},
+    {"from": "minor", "to": "mutator", "t1": 5.3, "t2": 6.0, "label": "翻转 RRRR；读屏障协助转移自愈", "tone": "green"},
+    {"from": "minor", "to": "major", "t1": 5.8, "t2": 6.3, "label": "Major 初始年轻代交接老年代根", "tone": "purple", "dashed": true},
+    {"from": "major", "to": "mutator", "t1": 7.3, "t2": 8.3, "label": "Phase 4 并发处理弱/虚引用与卸载", "tone": "purple"}
+  ],
+  "callouts": [
+    {"node": "mutator", "t": 5.7, "text": "亚毫秒停顿仅含根握手与改色，转移全并发", "side": "top", "tone": "blue"},
+    {"node": "major", "t": 7.8, "text": "非强引用仅在老年代 Phase 4 清理", "side": "bottom", "tone": "purple"}
+  ],
+  "note": "来源：OpenJDK 27 zDriver.cpp、zGeneration.cpp、zDirector.cpp（JEP 376/439）。"
+}

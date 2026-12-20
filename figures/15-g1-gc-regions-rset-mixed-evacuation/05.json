@@ -1,0 +1,34 @@
+{
+  "type": "spacetime",
+  "title": "并发标记与混合回收全时序：从初始标记到可中止转移",
+  "subtitle": "IHOP 触发借道 Young GC 完成初始标记，经 Remark 与 Rebuild RSet 后由多轮可中止 Mixed GC 分批回收",
+  "badge": "回收时序",
+  "width": 1180,
+  "lane_height": 90,
+  "nodes": [
+    {"id": "mut", "label": "Mutator 业务线程", "role": "SATB 写前屏障", "tone": "blue", "icon": "bolt"},
+    {"id": "stw", "label": "STW 停顿窗口", "role": "VMThread + Workers", "tone": "red", "icon": "clock"},
+    {"id": "cm", "label": "Main Marker", "role": "ConcGCThreads", "tone": "amber", "icon": "server"},
+    {"id": "cset", "label": "Collection Set", "role": "Young + Old 候选组", "tone": "green", "icon": "crown"}
+  ],
+  "events": [
+    {"node": "stw", "t": 1.0, "t2": 1.8, "kind": "gc_pause", "label": "Concurrent Start", "pos": "above", "tone": "red"},
+    {"node": "cm", "t": 2.4, "kind": "dot", "label": "Scan Root Regions", "tone": "amber"},
+    {"node": "cm", "t": 4.0, "kind": "dot", "label": "Mark + Preclean", "tone": "amber"},
+    {"node": "stw", "t": 5.2, "t2": 5.8, "kind": "gc_pause", "label": "Remark STW", "pos": "above", "tone": "red"},
+    {"node": "cm", "t": 6.8, "kind": "dot", "label": "Rebuild RSet+Scrub", "tone": "amber"},
+    {"node": "stw", "t": 7.7, "t2": 8.1, "kind": "gc_pause", "label": "Cleanup STW", "pos": "above", "tone": "red"},
+    {"node": "stw", "t": 9.0, "t2": 9.8, "kind": "gc_pause", "label": "Mixed GC (可中止)", "pos": "above", "tone": "green"}
+  ],
+  "messages": [
+    {"from": "stw", "to": "cm", "t1": 1.6, "t2": 2.3, "label": "置 TAMS + 激活 SATB", "tone": "red"},
+    {"from": "mut", "to": "cm", "t1": 3.0, "t2": 4.4, "label": "SATB 旧值缓冲入队", "tone": "blue", "dashed": true},
+    {"from": "stw", "to": "cset", "t1": 5.7, "t2": 6.5, "label": "选活率<85%老年代分组", "tone": "green"},
+    {"from": "cm", "to": "cset", "t1": 6.9, "t2": 7.6, "label": "并发重建候选组 RSet", "tone": "amber"},
+    {"from": "cset", "to": "stw", "t1": 8.2, "t2": 9.0, "label": "必选+可选分区按 200 ms 转移", "tone": "green"}
+  ],
+  "callouts": [
+    {"node": "cset", "t": 8.0, "text": "Cleanup 若发现可回收率 <= G1HeapWastePercent(5%) 直接跳过 Mixed；否则按 G1MixedGCCountTarget=8 轮分批转移。", "side": "bottom", "tone": "green"}
+  ],
+  "note": "来源：OpenJDK 27 g1ConcurrentMarkThread.cpp、g1Policy.cpp、g1CollectionSetCandidates.hpp 与 JEP 344。"
+}
