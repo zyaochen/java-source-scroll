@@ -1,0 +1,73 @@
+{
+  "type": "matrix_diff",
+  "title": "七类 CHA 依赖与五级陷阱动作决定失效半径",
+  "subtitle": "类层次破坏触发批量帧退化，局部数据违背按陷阱动作逐级升级",
+  "badge": "失效对照",
+  "width": 1280,
+  "name_col_width": 228,
+  "name_col_title": "机制 / 动作",
+  "columns": ["触发条件", "nmethod 状态变化", "MethodData 记账", "典型代价与风险"],
+  "rows": [
+    {
+      "name": "CHA 类层次依赖",
+      "subtitle": "dependencies.hpp 7 类",
+      "badge": "全进程",
+      "tone": "blue",
+      "cells": [
+        "新子类打破 leaf_type 或唯一实现方法假设",
+        "DeoptimizationScope 置 not_entrant 并扫描活栈",
+        "记入依赖失效与重编次数",
+        "Handshake 补丁多条线程返回地址，瞬时抖动"
+      ]
+    },
+    {
+      "name": "Action_none",
+      "subtitle": "trap_action = 0",
+      "badge": "最温和",
+      "tone": "slate",
+      "cells": [
+        "罕见异常或已过早退让阈值（25 / 201）",
+        "保留现有 nmethod，不标记 not_entrant",
+        "update_trap_state 为 false",
+        "仅当前调用退回解释器，防无休止重编"
+      ]
+    },
+    {
+      "name": "maybe_recompile",
+      "subtitle": "Action = 1",
+      "badge": "渐进",
+      "tone": "teal",
+      "cells": [
+        "容忍旧码继续运行但建议后台重编",
+        "不立即失效，等待后续重编替换",
+        "记录陷阱原因与次数",
+        "平滑过渡，但反复踩坑仍会触发强制失效"
+      ]
+    },
+    {
+      "name": "Action_reinterpret",
+      "subtitle": "trap_action = 2",
+      "badge": "最常见",
+      "tone": "amber",
+      "cells": [
+        "null_check / class_check / unstable_if 违背",
+        "立即置 not_entrant 并重置调用计数",
+        "记录 per-BCI 位图并退回解释器重剖析",
+        "重跑预热路径，频繁触发易演变为停编风暴"
+      ]
+    },
+    {
+      "name": "make_not_compilable",
+      "subtitle": "Action = 4",
+      "badge": "终态断崖",
+      "tone": "red",
+      "cells": [
+        "超 200 次字节码或 400 次方法重编上限",
+        "置 not_entrant 且永久标记 C2 不可编译",
+        "后续请求不再入 C2 编译队列",
+        "热点永久跌回解释执行，吞吐下降约 28-37 倍"
+      ]
+    }
+  ],
+  "note": "对照 OpenJDK 27 dependencies.hpp 与 deoptimization.hpp/cpp。"
+}

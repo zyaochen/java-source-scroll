@@ -1,0 +1,58 @@
+{
+  "type": "log_tape",
+  "title": "理想图节点用56字节头与双向边承载控制数据",
+  "subtitle": "OpenJDK 27 (LP64) C2 Node 本体 56 B 布局、双向边数组与典型 112 B 节点占用（来源：opto/node.hpp & calc/07.py）",
+  "badge": "内存剖面",
+  "width": 1320,
+  "panels": [
+    {
+      "label": "面板 A：class Node 56 B 固定头（LP64 产品版，不含 _parse_idx 与 _igv_idx 调试字段）",
+      "replicas": [
+        {
+          "label": "Node 头",
+          "role": "56 B (7字)",
+          "tone": "blue",
+          "entries": [
+            { "idx": 0, "term": "0..7 B", "cmd": "vptr 虚表指针", "state": "committed" },
+            { "idx": 1, "term": "8..15 B", "cmd": "Node** _in", "state": "committed" },
+            { "idx": 2, "term": "16..23 B", "cmd": "Node** _out", "state": "committed" },
+            { "idx": 3, "term": "24..31 B", "cmd": "_cnt | _max", "state": "normal" },
+            { "idx": 4, "term": "32..39 B", "cmd": "_outcnt|_outmax", "state": "normal" },
+            { "idx": 5, "term": "40..47 B", "cmd": "_idx | _class_id", "state": "normal" },
+            { "idx": 6, "term": "48..55 B", "cmd": "_flags | 4B填充", "state": "normal" }
+          ]
+        }
+      ],
+      "callout": "_idx 为稠密 32 位序号用于索引类型与位图侧表；_class_id 用位掩码在 O(1) 内判定 is_Phi / is_Allocate 等子类"
+    },
+    {
+      "label": "面板 B：use-def 输入边 (_in) 与 def-use 输出边 (_out) 动态数组排布（位于 node_arena）",
+      "replicas": [
+        {
+          "label": "_in[] 边组",
+          "role": "req×8 B",
+          "tone": "green",
+          "entries": [
+            { "idx": 0, "term": "in[0]", "cmd": "Control 控制边", "state": "committed" },
+            { "idx": 1, "term": "in[1]", "cmd": "Memory/左操作数", "state": "committed" },
+            { "idx": 2, "term": "in[2]", "cmd": "Addr/右操作数", "state": "committed" },
+            { "idx": 3, "term": "cnt..max-1", "cmd": "Precedence 序边", "state": "normal" }
+          ]
+        },
+        {
+          "label": "_out[] 边组",
+          "role": "4槽32B起",
+          "tone": "amber",
+          "entries": [
+            { "idx": 0, "term": "out[0]", "cmd": "用户节点 A", "state": "committed" },
+            { "idx": 1, "term": "out[1]", "cmd": "用户节点 B", "state": "committed" },
+            { "idx": 2, "term": "out[2]", "cmd": "预留空闲槽", "state": "normal" },
+            { "idx": 3, "term": "out[3]", "cmd": "满则2幂次扩容", "state": "normal" }
+          ]
+        }
+      ],
+      "callout": "典型 3 输入 2 输出节点占 56+24+32=112 B；达 40000 活节点截断线约 4.27 MiB，达 80000 上限仅节点本体即占 8.54 MiB"
+    }
+  ],
+  "note": "依据 OpenJDK 27 opto/node.hpp:248-870、node.cpp:292-315 与 695-719、calc/07.py"
+}

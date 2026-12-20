@@ -1,0 +1,30 @@
+{
+  "type": "spacetime",
+  "title": "类加载破坏 CHA 经 Handshake 批量逆优化活帧",
+  "subtitle": "新子类注册触发 DeoptimizationScope 代际提交，异步补丁业务线程返回地址而非全局 STW",
+  "badge": "CHA 失效时序",
+  "width": 1200,
+  "lane_height": 98,
+  "nodes": [
+    {"id": "loader", "label": "类加载线程", "role": "定义新子类 SubB", "tone": "amber", "icon": "server"},
+    {"id": "scope", "label": "DeoptimizationScope", "role": "代际协调与标记", "tone": "blue", "icon": "crown"},
+    {"id": "cc", "label": "CodeCache", "role": "依存 nmethod 集", "tone": "purple", "icon": "server"},
+    {"id": "worker", "label": "业务线程", "role": "正执行内联热帧", "tone": "green", "icon": "bolt"}
+  ],
+  "events": [
+    {"node": "scope", "t": 2.4, "kind": "dot", "label": "递增 _active_deopt_gen", "tone": "blue"},
+    {"node": "cc", "t": 4.2, "kind": "dot", "label": "置 not_entrant 禁新进入", "tone": "amber"},
+    {"node": "worker", "t": 6.0, "t2": 7.1, "kind": "gc_pause", "label": "Handshake 补丁返回 PC", "pos": "above", "tone": "purple"},
+    {"node": "worker", "t": 8.9, "kind": "crash", "label": "返回时跳 deopt_blob 展开", "tone": "red"}
+  ],
+  "messages": [
+    {"from": "loader", "to": "scope", "t1": 0.9, "t2": 2.1, "label": "register SubB -> mark_dependent", "mono": true, "tone": "amber"},
+    {"from": "scope", "to": "cc", "t1": 2.7, "t2": 3.9, "label": "make_marked_nmethods_deoptimized()", "mono": true, "tone": "blue"},
+    {"from": "scope", "to": "worker", "t1": 4.6, "t2": 5.8, "label": "DeoptimizeMarkedHandshakeClosure", "mono": true, "tone": "purple"},
+    {"from": "worker", "to": "scope", "t1": 7.3, "t2": 8.2, "label": "更新 _committed_deopt_gen", "mono": true, "tone": "green"}
+  ],
+  "callouts": [
+    {"node": "worker", "t": 8.9, "text": "懒逆优化：Handshake 仅把活栈返回地址改指向 deopt_blob，线程真正返回旧帧时才展开解释帧。", "side": "bottom", "tone": "blue"}
+  ],
+  "note": "依据 OpenJDK 27 deoptimization.cpp DeoptimizationScope::deoptimize_marked() 与 deoptimize_all_marked()。"
+}

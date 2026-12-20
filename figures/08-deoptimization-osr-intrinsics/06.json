@@ -1,0 +1,31 @@
+{
+  "type": "spacetime",
+  "title": "OSR 拷贝解释器局部槽位并在回边处切入编译码",
+  "subtitle": "长循环在回边触发 LoopPredicate，经 C-heap 中转缓冲把局部变量与活锁迁入 OSR 编译帧",
+  "badge": "OSR 迁移时序",
+  "width": 1220,
+  "lane_height": 98,
+  "nodes": [
+    {"id": "interp", "label": "解释器循环帧", "role": "Tier 0 执行长循环", "tone": "amber", "icon": "clock"},
+    {"id": "policy", "label": "CompilationPolicy", "role": "LoopPredicate 判定", "tone": "blue", "icon": "crown"},
+    {"id": "buf", "label": "C-Heap osr_buf", "role": "临时迁出槽位", "tone": "purple", "icon": "server"},
+    {"id": "osr", "label": "OSR nmethod", "role": "osr_bci 入口机器码", "tone": "green", "icon": "bolt"}
+  ],
+  "events": [
+    {"node": "interp", "t": 1.0, "kind": "dot", "label": "回边达 60000 / 40000", "tone": "amber"},
+    {"node": "buf", "t": 4.4, "kind": "dot", "label": "拷贝 160 B (16 局部+2 锁)", "tone": "purple"},
+    {"node": "interp", "t": 5.8, "kind": "dot", "label": "弹出解释帧 (栈空要求)", "tone": "red"},
+    {"node": "osr", "t": 8.6, "kind": "dot", "label": "高速接管后续迭代", "tone": "green"}
+  ],
+  "messages": [
+    {"from": "interp", "to": "policy", "t1": 1.3, "t2": 2.5, "label": "freq_overflow(osr_bci)", "mono": true, "tone": "amber"},
+    {"from": "policy", "to": "interp", "t1": 2.7, "t2": 3.6, "label": "返回已就绪 OSR nmethod", "tone": "blue"},
+    {"from": "interp", "to": "buf", "t1": 3.8, "t2": 4.8, "label": "OSR_migration_begin()", "mono": true, "tone": "purple"},
+    {"from": "buf", "to": "osr", "t1": 6.1, "t2": 7.1, "label": "load_interpreter_state(osr_buf)", "mono": true, "tone": "green"},
+    {"from": "osr", "to": "buf", "t1": 7.4, "t2": 8.3, "label": "OSR_migration_end() 释放", "mono": true, "tone": "teal"}
+  ],
+  "callouts": [
+    {"node": "osr", "t": 7.2, "text": "边界限制：sp()!=0 或 finally 入口拒编；迁入的锁被标为 unbalanced，无法在 OSR 循环内消除。", "side": "bottom", "tone": "amber"}
+  ],
+  "note": "依据 OpenJDK 27 sharedRuntime.cpp、parse1.cpp、compilationPolicy.cpp 与 calc/08.py。"
+}

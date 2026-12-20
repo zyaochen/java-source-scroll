@@ -1,0 +1,53 @@
+{
+  "type": "log_tape",
+  "title": "循环前后切分与条带挖掘兼顾零检查与低停顿",
+  "subtitle": "10000 次计数循环经 Loop Predicate、Pre-Main-Post 16x 展开与 Strip Mining(1000) 改造对比（来源：calc/07.py）",
+  "badge": "循环切分",
+  "width": 1320,
+  "panels": [
+    {
+      "label": "面板 A：改造前单循环（10,000 次边界检查 + 10,000 次回边跳转，无外层安全点或全程轮询）",
+      "replicas": [
+        {
+          "label": "原始循环",
+          "role": "10000 迭代",
+          "tone": "amber",
+          "entries": [
+            { "idx": 0, "term": "i=0", "cmd": "判界+访问+跳转", "state": "conflict" },
+            { "idx": 1, "term": "i=1", "cmd": "判界+访问+跳转", "state": "conflict" },
+            { "idx": 2, "term": "...", "cmd": "每轮重复RangeCheck", "state": "conflict" },
+            { "idx": 3, "term": "i=9999", "cmd": "10000次判界/回边", "state": "conflict" }
+          ]
+        }
+      ],
+      "callout": "未做 RCE 与展开时每次迭代都承担边界分支与回边开销；若直接移除内部 Safepoint 则大循环会阻塞全局 STW"
+    },
+    {
+      "label": "面板 B：C2 三段切分 + 16x 展开 + Strip Mining（17 次判界降 99.83%，640 次回边降 93.60%，仅 10 次外层轮询）",
+      "replicas": [
+        {
+          "label": "Predicate",
+          "role": "1次外提",
+          "tone": "blue",
+          "entries": [
+            { "idx": 0, "term": "守卫", "cmd": "前置不变量判界", "state": "committed" },
+            { "idx": 1, "term": "失败", "cmd": "Uncommon Trap", "state": "normal" }
+          ]
+        },
+        {
+          "label": "Pre/Main/Post",
+          "role": "1+624×16+15",
+          "tone": "green",
+          "entries": [
+            { "idx": 0, "term": "Pre (1轮)", "cmd": "对齐并挡低端越界", "state": "normal" },
+            { "idx": 1, "term": "Main (624轮)", "cmd": "16x展开零判界", "state": "committed" },
+            { "idx": 2, "term": "Outer (10次)", "cmd": "每千次1轮询", "state": "committed" },
+            { "idx": 3, "term": "Post (15轮)", "cmd": "处理末尾余数迭代", "state": "normal" }
+          ]
+        }
+      ],
+      "callout": "G1/ZGC/Shenandoah 自动设 LoopStripMiningIter=1000（短循环阈值 100），兼顾主循环零轮询与亚毫秒 TTSP"
+    }
+  ],
+  "note": "依据 OpenJDK 27 opto/loopPredicate.cpp、loopTransform.cpp:1019-2990、loopnode.cpp:4501 与 calc/07.py"
+}

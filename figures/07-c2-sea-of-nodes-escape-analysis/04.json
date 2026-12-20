@@ -1,0 +1,92 @@
+{
+  "type": "decision_tree",
+  "title": "内联决策受35字节冷阈与325字节热阈分层约束",
+  "subtitle": "OpenJDK 27 InlineTree::try_to_inline() 关键判定链路（TieredCompilation 默认参数）",
+  "badge": "决策树",
+  "width": 1300,
+  "nodes": [
+    {
+      "id": "root",
+      "kind": "question",
+      "label": "合法性初检与强制规则？",
+      "detail": "非抽象/本地/未初始化，且未标 @DontInline",
+      "tone": "blue"
+    },
+    {
+      "id": "deny_hard",
+      "kind": "antipattern",
+      "label": "直接拒绝内联",
+      "detail": "native / abstract / 未初始化 / 含未加载签名",
+      "tone": "red"
+    },
+    {
+      "id": "q_hot",
+      "kind": "question",
+      "label": "热点调用或 EA 特权？",
+      "detail": "freq>=0.25 或构造器/拆装箱/返Iterator",
+      "tone": "blue"
+    },
+    {
+      "id": "q_cold_size",
+      "kind": "question",
+      "label": "冷点字节码<=35 B 且机器码<=625 B？",
+      "detail": "MaxInlineSize=35，InlineSmallCode/4=625 B",
+      "tone": "amber"
+    },
+    {
+      "id": "deny_cold",
+      "kind": "antipattern",
+      "label": "冷点拒内联",
+      "detail": "报 too big 或 already compiled into a medium method",
+      "tone": "red"
+    },
+    {
+      "id": "q_hot_size",
+      "kind": "question",
+      "label": "热点<=325 B 且已编机器码<=2500 B？",
+      "detail": "FreqInlineSize=325，分层 InlineSmallCode=2500 B",
+      "tone": "blue"
+    },
+    {
+      "id": "deny_hot",
+      "kind": "antipattern",
+      "label": "热点超限拒内联",
+      "detail": "报 hot method too big 或 already compiled into a big method",
+      "tone": "red"
+    },
+    {
+      "id": "q_budget",
+      "kind": "question",
+      "label": "深度<=15 且总字节码<8000 且未超节点阈？",
+      "detail": "MaxInlineLevel=15 / DesiredMethodLimit=8000 / 18000解析阈",
+      "tone": "green"
+    },
+    {
+      "id": "ok_inline",
+      "kind": "recommend",
+      "label": "执行内联（含延迟增量内联）",
+      "detail": "超 18000 解析阈可延后至 IGVN1 后在 40000 活节点内补内联",
+      "tone": "green"
+    },
+    {
+      "id": "deny_budget",
+      "kind": "antipattern",
+      "label": "预算枯竭截断",
+      "detail": "报 inlining too deep / size > DesiredMethodLimit / NodeCountCutoff",
+      "tone": "red"
+    }
+  ],
+  "edges": [
+    { "from": "root", "to": "deny_hard", "label": "否", "tone": "red" },
+    { "from": "root", "to": "q_hot", "label": "通过", "tone": "blue" },
+    { "from": "q_hot", "to": "q_cold_size", "label": "否 (冷点)", "tone": "amber" },
+    { "from": "q_hot", "to": "q_hot_size", "label": "是 (热/EA)", "tone": "blue" },
+    { "from": "q_cold_size", "to": "deny_cold", "label": "越线", "tone": "red" },
+    { "from": "q_cold_size", "to": "q_budget", "label": "达标", "tone": "green" },
+    { "from": "q_hot_size", "to": "deny_hot", "label": "越线", "tone": "red" },
+    { "from": "q_hot_size", "to": "q_budget", "label": "达标", "tone": "green" },
+    { "from": "q_budget", "to": "ok_inline", "label": "充裕", "tone": "green" },
+    { "from": "q_budget", "to": "deny_budget", "label": "超限", "tone": "red" }
+  ],
+  "note": "依据 OpenJDK 27 opto/bytecodeInfo.cpp:116-489、compilerDefinitions.cpp:382 与 c2_globals.hpp"
+}

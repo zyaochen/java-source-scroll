@@ -1,0 +1,55 @@
+{
+  "type": "evolution_chain",
+  "title": "C2从统一理想图演进到迭代逃逸与合并标量替换",
+  "subtitle": "HotSpot C2 服务端编译器从早期 CFG 拆分到 OpenJDK 27 迭代逃逸与分配合并归约的四代演进",
+  "badge": "四代演进",
+  "width": 1240,
+  "cols": 4,
+  "steps": [
+    {
+      "era": "1995–JDK 1.4",
+      "title": "Sea-of-Nodes 理想图",
+      "problem": "传统 CFG 强绑定基本块顺序，GVN 与代码外提需反复重算支配树",
+      "breakthrough": "Cliff Click 将控制边与数据边统一入单一 SSA 图，纯计算自由浮动",
+      "new_pain": "高阶抽象产生大量短命临时对象，堆分配与写屏障成吞吐瓶颈",
+      "tone": "amber"
+    },
+    {
+      "era": "JDK 6u23–JDK 11",
+      "title": "流不敏感逃逸与标量替换",
+      "problem": "Java 对象语义默认堆分配，封装与迭代器引入大量短命 TLAB 压力",
+      "breakthrough": "引入 Choi 连接图与 EliminateAllocations，将未逃逸对象拆散入寄存器",
+      "new_pain": "跨分支 Phi 合并即全局放弃，且大循环单次展开拉长安全点停顿",
+      "tone": "blue"
+    },
+    {
+      "era": "JDK 10–JDK 21",
+      "title": "循环条带挖掘与增量内联",
+      "problem": "长计数循环无安全点拉长 TTSP；一次性解析内联易触及节点上限",
+      "breakthrough": "G1/ZGC 启用 LoopStripMiningIter=1000；解析后先 IGVN 瘦身再增量内联",
+      "new_pain": "三目或分支构造的合并对象仍被迫分配，复杂图偶发逃逸超时",
+      "tone": "green"
+    },
+    {
+      "era": "JDK 23–JDK 27",
+      "title": "迭代 EA 与合并归约默认化",
+      "problem": "对象嵌套包装与可空分支 Phi 阻断整条链路标量替换",
+      "breakthrough": "迭代逃逸逐轮剥壳；ReduceAllocationMerges=true 归约只读 Phi 合并",
+      "new_pain": "合并后写字段、数组合并及超 64 元素/512 字段对象仍静默退回堆分配",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "JDK 22 急刹",
+      "text": "JDK-8322854 重建清零缺陷曾迫使 JDK 22 发布前紧急关闭合并归约，JDK 23 修复后重开",
+      "tone": "red"
+    },
+    {
+      "title": "节点硬红线",
+      "text": "MaxNodeLimit=80000 守住编译内存边界，超 76000 切分线即触发 bailout 止损",
+      "tone": "green"
+    }
+  ],
+  "note": "依据 OpenJDK 27 (jdk-27.0.1.1-ga) opto/compile.cpp、escape.cpp、loopnode.cpp 与 JDK-8287061/8316991/8324688"
+}

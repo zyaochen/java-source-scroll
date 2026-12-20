@@ -1,0 +1,27 @@
+{
+  "type": "state_machine",
+  "title": "陷阱计数跨越四道门槛触发降格或永久停编",
+  "subtitle": "OpenJDK 27 通过 MDO 陷阱计数与两级提前退让阈值拦截无限重编循环",
+  "badge": "逆优化状态机",
+  "width": 1220,
+  "row_height": 176,
+  "states": [
+    {"id": "c2", "label": "C2 稳定优化态", "sub": "Tier 4 nmethod 零陷阱运行", "row": 0, "col": 0, "tone": "green", "icon": "bolt"},
+    {"id": "trap", "label": "单点陷阱与重剖析", "sub": "达 PerBytecodeTrapLimit=4 强制重编", "row": 0, "col": 1, "tone": "amber", "icon": "clock"},
+    {"id": "retreat", "label": "C2 提前保守退让", "sub": "超 25 次/BCI 或 201 次/方法转 Action_none", "row": 1, "col": 0, "tone": "blue", "icon": "server"},
+    {"id": "dead", "label": "永久停编 (Not Compilable)", "sub": "超 200 次/BCI 或 400 次/方法跌回解释器", "row": 1, "col": 1, "tone": "red", "icon": "crash"}
+  ],
+  "transitions": [
+    {"from": "c2", "to": "trap", "label": "违背推测 (null/class/if)", "tone": "amber", "curve": -22},
+    {"from": "trap", "to": "c2", "label": "重剖析吸收新路径并重编", "tone": "green", "curve": 24},
+    {"from": "trap", "to": "retreat", "label": "too_many_recompiles (25 / 201)", "tone": "blue", "curve": -24},
+    {"from": "retreat", "to": "dead", "label": "仍持续失效突破 200 / 400", "tone": "red", "curve": -18},
+    {"from": "trap", "to": "dead", "label": "外部失效/多点归咎破 400", "tone": "red", "style": "dashed", "curve": 28}
+  ],
+  "guards_title": "OpenJDK 27 源码门槛（globals.hpp / compile.cpp / methodData.hpp）",
+  "guards": [
+    "PerBytecodeTrapLimit=4、PerMethodTrapLimit=100 控制单次重编触发，per-BCI 仅 1 bit 计数易多点互拖",
+    "Compile::too_many_recompiles 在 cutoff/8 (=25) 与 cutoff/2+1 (=201) 提前切 Action_none 止血；破 200/400 彻底放弃 C2"
+  ],
+  "note": "门槛数值复算自 OpenJDK 27 globals.hpp、deoptimization.cpp、compile.cpp 与 calc/08.py。"
+}

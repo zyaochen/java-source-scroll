@@ -1,0 +1,54 @@
+{
+  "type": "evolution_chain",
+  "title": "SuperWord 十步打包借动态别名检查解锁向量化",
+  "subtitle": "OpenJDK 27 将经典 SLP 打包演进为 VLoop 分析、VTransform 变换与两阶段推测别名检查",
+  "badge": "向量化流水线",
+  "width": 1240,
+  "cols": 3,
+  "steps": [
+    {
+      "era": "第 1 段",
+      "title": "VLoop 分析与相邻访存建种",
+      "problem": "javac 把 byte/short 提升为 int，且标量循环缺并行视图",
+      "breakthrough": "反向位宽传播恢复窄类型；展开主循环并配对相邻访存",
+      "new_pain": "同类型数组或 MemorySegment 可能重叠，静态无法排错",
+      "tone": "slate"
+    },
+    {
+      "era": "第 2 段",
+      "title": "PackSet 合并、拆分与收益过滤",
+      "problem": "跨轮依赖环、非 2 的幂宽度与对齐约束易破坏语义",
+      "breakthrough": "沿 use-def 扩展成 Pack，滤除依赖环与非对齐/低收益包",
+      "new_pain": "遇到非 2 次幂环路写读偏移会撞 CPU STLF 停顿",
+      "tone": "blue"
+    },
+    {
+      "era": "第 3 段",
+      "title": "VTransform 两阶段推测别名检查",
+      "problem": "仅靠静态证明无法向量化运行时无重叠的通用切片循环",
+      "breakthrough": "先插 AutoVectorization Predicate；失手重编转双版本循环",
+      "new_pain": "首轮重叠触发 Reason_auto_vectorization_check 逆优化",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "x86_64 发射宽度",
+      "detail": "SSE2 16 B / AVX2 32 B / AVX-512 64 B（老核守 AVX3Threshold=4096 B）",
+      "tone": "teal"
+    },
+    {
+      "title": "AArch64 发射宽度",
+      "detail": "NEON 固定 16 B；支持 SVE/SVE2 时按硬件 VL 动态设定 MaxVectorSize",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "迭代压缩算例",
+      "text": "100 万 float 累加主循环：SSE2/NEON 250,000 次，AVX2 125,000 次，AVX-512 降至 62,500 次（calc/08.py）。",
+      "tone": "amber"
+    }
+  ],
+  "note": "依据 OpenJDK 27 superword.cpp、vtransform.cpp、vm_version_x86.cpp 与 vm_version_aarch64.cpp。"
+}

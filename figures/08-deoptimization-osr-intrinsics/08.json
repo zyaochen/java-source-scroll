@@ -1,0 +1,23 @@
+{
+  "type": "decision_tree",
+  "title": "按算法形态在自动向量化内建与向量 API 间选型",
+  "subtitle": "先复用 438 项 Intrinsic，再靠规整计数循环走 SuperWord，复杂掩码算子交 JEP 537 Vector API",
+  "badge": "SIMD 选型树",
+  "width": 1220,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "核心算子是否命中 JDK 438 项 IntrinsicCandidate？"},
+    {"id": "o_intrin", "kind": "recommend", "label": "直接调用标准库 Intrinsic", "detail": "如 arraycopy / Arrays.mismatch / AES / SHA / CRC32，走手写汇编 Stub", "tone": "green"},
+    {"id": "q2", "kind": "question", "label": "是否为规整计数循环且无复杂分支掩码？"},
+    {"id": "o_sw", "kind": "recommend", "label": "依赖 C2 SuperWord 自动向量化", "detail": "零额外 API 依赖，JDK 26/27 支持动态别名检查与自动多版本", "tone": "blue"},
+    {"id": "o_vapi", "kind": "recommend", "label": "采用 Vector API (JEP 537 孵化)", "detail": "显式表达 FMA、向量掩码、水平归约与 SLEEF 3.9.0 向量数学", "tone": "purple"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：盲目拆散循环或滥用 Vector 跨调用逃逸", "detail": "对象逃逸或触发逆优化会走 VectorSupport::allocate_vector 重装箱回堆", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "o_intrin", "label": "是（标准原语）", "tone": "green"},
+    {"from": "q1", "to": "q2", "label": "否（自定义算子）", "tone": "blue"},
+    {"from": "q2", "to": "o_sw", "label": "是（规整计数）", "tone": "blue"},
+    {"from": "q2", "to": "o_vapi", "label": "否（掩码/复杂归约）", "tone": "purple"},
+    {"from": "o_vapi", "to": "warn", "label": "逃逸/逆优化风险", "tone": "red"}
+  ],
+  "note": "依据 OpenJDK 27 vmIntrinsics.hpp (438 项)、superword.cpp、deoptimization.cpp 与 JEP 537。"
+}

@@ -1,0 +1,32 @@
+{
+  "type": "spacetime",
+  "title": "合并对象在内存Phi环中误触哨兵致逆优化字段清零",
+  "subtitle": "JDK-8322854 / JDK-8324688 (2024) 事故时序：ReduceAllocationMerges 重建缺陷迫使 JDK 22 紧急关停",
+  "badge": "事故时序",
+  "width": 1300,
+  "lane_height": 78,
+  "nodes": [
+    { "id": "ea", "label": "ConnectionGraph", "role": "RAM 合并归约", "tone": "blue", "icon": "bolt" },
+    { "id": "macro", "label": "PhaseMacroExpand", "role": "value_from_mem", "tone": "amber", "icon": "server" },
+    { "id": "deopt", "label": "Deoptimization", "role": "逆优化堆重建", "tone": "red", "icon": "crash" },
+    { "id": "rel", "label": "OpenJDK 22/23", "role": "版本发布止损", "tone": "green", "icon": "crown" }
+  ],
+  "messages": [
+    { "from": "ea", "to": "macro", "t1": 1.4, "t2": 2.2, "label": "Phi 合并引入 Memory Phi 环，移交标量元数据构造", "tone": "blue" },
+    { "from": "macro", "to": "deopt", "t1": 4.2, "t2": 5.0, "label": "将错误 zerocon(ft) 写入 SafePointScalarMerge 调试槽", "tone": "red" },
+    { "from": "deopt", "to": "rel", "t1": 6.6, "t2": 7.4, "label": "JDK 22 发布前夕暴露 P2 静默数据清零回归", "tone": "red" },
+    { "from": "rel", "to": "macro", "t1": 8.4, "t2": 9.2, "label": "PR #17562 改哨兵为 Allocate 输出投影，JDK 23 重开", "tone": "green" }
+  ],
+  "events": [
+    { "node": "ea", "t": 0.8, "label": "JDK-8287061 合入", "tone": "blue", "kind": "dot", "pos": "above" },
+    { "node": "macro", "t": 3.2, "label": "误撞输入边哨兵返0", "tone": "red", "kind": "crash", "pos": "above" },
+    { "node": "deopt", "t": 5.8, "label": "重建对象字段被清零", "tone": "red", "kind": "crash", "pos": "below" },
+    { "node": "rel", "t": 7.8, "label": "JDK 22 PR #97 急关", "tone": "amber", "kind": "commit", "pos": "above" },
+    { "node": "rel", "t": 9.6, "label": "JDK 23–27 默认恢复", "tone": "green", "kind": "commit", "pos": "below" }
+  ],
+  "callouts": [
+    { "node": "macro", "t": 3.2, "text": "旧代码以 Allocate 输入内存边当哨兵，遇环时提前返零", "side": "bottom", "tone": "red" },
+    { "node": "rel", "t": 7.8, "text": "-XX:-ReduceAllocationMerges 设为 JDK 22 默认值", "side": "top", "tone": "amber" }
+  ],
+  "note": "依据 OpenJDK PR #12897 (JDK-8287061)、PR #17562 (JDK-8322854) 与 jdk22 PR #97 (JDK-8324688)"
+}

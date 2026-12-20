@@ -1,0 +1,63 @@
+{
+  "type": "matrix_diff",
+  "title": "七类标量替换失效边界在JDK27下的收敛对照",
+  "subtitle": "对比典型失效诱因在 JDK 17、OpenJDK 27 默认配置下的结果及工程侧规避手段（来源：opto/escape.cpp）",
+  "badge": "失效边界",
+  "width": 1300,
+  "name_col_title": "失效诱因",
+  "name_col_width": 230,
+  "col_weights": [1.3, 1.0, 1.2, 1.4],
+  "columns": ["触发源码判据", "JDK 17", "OpenJDK 27", "工程规避动作"],
+  "rows": [
+    {
+      "name": "未内联热方法传参",
+      "subtitle": "BCEA 越界或虚调",
+      "badge": "最常见",
+      "tone": "red",
+      "cells": ["超 325 B 拒内联且超 150 B/5 层 BCEA", "GlobalEscape 留堆", "GlobalEscape 留堆", "拆热方法至 <=325 B 或消除多态"]
+    },
+    {
+      "name": "分支 Phi 合并只读",
+      "subtitle": "cond ? new A : new B",
+      "badge": "已改善",
+      "tone": "green",
+      "cells": ["can_reduce_phi 仅含 Load/Cmp/Safepoint", "NSR 全额留堆", "RAM=true 可标量替换", "确认仅读字段且非数组合并"]
+    },
+    {
+      "name": "分支 Phi 合并后写",
+      "subtitle": "合并后再改字段/数组",
+      "badge": "仍失效",
+      "tone": "red",
+      "cells": ["AddP->Store 或 Op_AllocateArray 拒归约", "NSR 全额留堆", "仍退回 NSR 堆分配", "将字段写入前移至分支内部"]
+    },
+    {
+      "name": "数组越 64 或变下标",
+      "subtitle": "大数组/未展开循环",
+      "badge": "硬上限",
+      "tone": "amber",
+      "cells": ["length>64 或 OffsetBot 未知偏移", "NSR 留堆(可消锁)", "NSR 留堆(上限仍 64)", "定长 <=64 或改显式标量参数"]
+    },
+    {
+      "name": "大对象超 512 字段",
+      "subtitle": "宽表/巨型 DTO",
+      "badge": "硬上限",
+      "tone": "amber",
+      "cells": ["nof_nonstatic_fields > 512", "无此诊断上限", "判 NSR 留堆分配", "拆分扁平 DTO 控制非静态字段数"]
+    },
+    {
+      "name": "含 finalize/Unsafe",
+      "subtitle": "特殊基类或原始指针",
+      "badge": "语义禁区",
+      "tone": "slate",
+      "cells": ["Thread/Reference/has_finalizer/rawptr", "GlobalEscape/NSR", "GlobalEscape/NSR", "移除 finalizer，隔离 Unsafe 路径"]
+    },
+    {
+      "name": "连接图构图超时",
+      "subtitle": "巨型编译单元",
+      "badge": "静默回退",
+      "tone": "red",
+      "cells": ["iterations>=20 或耗时 >=20.0 s", "整方法放弃 EA", "整方法放弃 EA", "拆分巨方法、控制节点与逃逸规模"]
+    }
+  ],
+  "note": "依据 OpenJDK 27 opto/escape.cpp:478-665、2060-2105、2442-2545、2985-3115 与 c2_globals.hpp"
+}

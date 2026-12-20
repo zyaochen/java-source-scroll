@@ -1,0 +1,36 @@
+{
+  "type": "quorum_ring",
+  "title": "Chaitin图着色用冲突图合并与切分化解寄存器溢出",
+  "subtitle": "PhaseChaitin::Register_Allocate() 活跃区间冲突图 (IFG) 着色、保守合并与溢出切分协作拓扑",
+  "badge": "图着色拓扑",
+  "width": 1260,
+  "body_height": 460,
+  "mode": "gossip",
+  "nodes": [
+    { "id": "dessa", "label": "de_ssa() 退SSA", "tag": "虚拟拷贝", "x": 0.14, "y": 0.18, "tone": "blue" },
+    { "id": "live", "label": "PhaseLive 活跃", "tag": "跨块传播", "x": 0.44, "y": 0.16, "tone": "blue" },
+    { "id": "ifg", "label": "PhaseIFG 冲突图", "tag": "N(N+1)/2位", "x": 0.80, "y": 0.18, "tone": "amber" },
+    { "id": "coal", "label": "保守合并", "tag": "消拷贝边", "x": 0.82, "y": 0.50, "tone": "green" },
+    { "id": "simp", "label": "Simplify/Select", "tag": "K色出栈", "x": 0.76, "y": 0.82, "tone": "purple", "icon": "crown" },
+    { "id": "split", "label": "Split 溢出切分", "tag": "≤27轮回环", "x": 0.42, "y": 0.54, "tone": "red", "icon": "bolt" },
+    { "id": "emit", "label": "Layout/Output", "tag": "落盘机器码", "x": 0.16, "y": 0.82, "tone": "green" }
+  ],
+  "groups": [
+    { "label": "图构建与合并区", "members": ["live", "ifg", "coal"], "tone": "blue" },
+    { "label": "溢出重着色迭代回环", "members": ["simp", "split"], "tone": "red" }
+  ],
+  "edges": [
+    { "from": "dessa", "to": "live", "label": "1.建LRG", "tone": "blue" },
+    { "from": "live", "to": "ifg", "label": "2.建冲突边", "tone": "amber" },
+    { "from": "ifg", "to": "coal", "label": "3.不增溢出合并", "tone": "green" },
+    { "from": "coal", "to": "simp", "label": "4.低度压栈着色", "tone": "purple" },
+    { "from": "simp", "to": "emit", "label": "零溢出完成", "tone": "green" },
+    { "from": "simp", "to": "split", "label": "有溢出进切分", "tone": "red" },
+    { "from": "split", "to": "live", "label": "重算IFG(限27轮)", "tone": "red", "dashed": true }
+  ],
+  "side_notes": [
+    { "title": "IFG 平方膨胀", "text": "LRG 从 1000 升至 20000 时，下三角冲突位图从 61.10 KiB 增至 23.84 MiB", "tone": "amber" },
+    { "title": "双止损熔断", "text": "切分 >27 轮或节点超 76000 即 bailout 放弃 C2 编译，回退低层执行", "tone": "red" }
+  ],
+  "note": "依据 OpenJDK 27 opto/chaitin.cpp:356-685 与 calc/07.py"
+}

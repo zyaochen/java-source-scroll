@@ -1,0 +1,34 @@
+{
+  "type": "spacetime",
+  "title": "C2从解析内联到图着色历经四道节点规模门禁",
+  "subtitle": "OpenJDK 27 Compile::Optimize() 与 Compile::Code_Gen() 全阶段协作时序及四道节点截断守卫",
+  "badge": "编译时序",
+  "width": 1300,
+  "lane_height": 78,
+  "nodes": [
+    { "id": "parse", "label": "Parse / Inline", "role": "字节码建图", "tone": "blue", "icon": "bolt" },
+    { "id": "opt", "label": "IGVN / EA / Loop", "role": "理想图优化", "tone": "green", "icon": "server" },
+    { "id": "macro", "label": "Macro / Matcher", "role": "宏展开与选指", "tone": "amber", "icon": "server" },
+    { "id": "ra", "label": "GCM / Chaitin RA", "role": "调度与着色", "tone": "purple", "icon": "crown" }
+  ],
+  "messages": [
+    { "from": "parse", "to": "opt", "t1": 1.4, "t2": 2.0, "label": "移交初态图 (受 18000 解析阈约束)", "tone": "blue" },
+    { "from": "opt", "to": "parse", "t1": 2.6, "t2": 3.2, "label": "IGVN1 消死后触发增量内联 (40000 活节点阈)", "tone": "green", "dashed": true },
+    { "from": "parse", "to": "opt", "t1": 3.6, "t2": 4.2, "label": "补完内联与装箱，进入迭代 EA 与循环优化", "tone": "blue" },
+    { "from": "opt", "to": "macro", "t1": 6.4, "t2": 7.0, "label": "CCP 与二轮循环优化收敛，禁止再建宏节点", "tone": "green" },
+    { "from": "macro", "to": "ra", "t1": 8.0, "t2": 8.6, "label": "BURS 选指生成 MachNode，检 80000 上限", "tone": "amber" }
+  ],
+  "events": [
+    { "node": "parse", "t": 0.7, "label": "MDO 驱动内联", "tone": "blue", "kind": "dot", "pos": "above" },
+    { "node": "opt", "t": 4.9, "label": "迭代 EA + 标量消除", "tone": "green", "kind": "commit", "pos": "above" },
+    { "node": "opt", "t": 5.8, "label": "LoopOpts(43) + CCP", "tone": "green", "kind": "dot", "pos": "below" },
+    { "node": "macro", "t": 7.5, "label": "Expand + Matcher", "tone": "amber", "kind": "dot", "pos": "above" },
+    { "node": "ra", "t": 9.1, "label": "GCM 锚块 + 图着色", "tone": "purple", "kind": "commit", "pos": "above" },
+    { "node": "ra", "t": 9.8, "label": ">27轮或76000止损", "tone": "red", "kind": "crash", "pos": "below" }
+  ],
+  "callouts": [
+    { "node": "opt", "t": 4.9, "text": "单轮剥壳后重跑 IGVN 暴露外层新标量候选", "side": "bottom", "tone": "green" },
+    { "node": "ra", "t": 9.1, "text": "离开 Sea-of-Nodes 落盘 CFG 与 nmethod", "side": "top", "tone": "purple" }
+  ],
+  "note": "依据 OpenJDK 27 opto/compile.cpp:2317-3165 与 opto/chaitin.cpp:570-591"
+}

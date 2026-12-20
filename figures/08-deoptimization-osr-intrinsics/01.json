@@ -1,0 +1,54 @@
+{
+  "type": "evolution_chain",
+  "title": "推测优化用逆优化托底并演进至动态别名向量化",
+  "subtitle": "从静态保守编译到 JDK 27 推测去优化、OSR 与运行时别名多版本 SIMD",
+  "badge": "演进链",
+  "width": 1240,
+  "cols": 3,
+  "steps": [
+    {
+      "era": "第 1 阶段",
+      "title": "乐观假设 + Uncommon Trap",
+      "problem": "动态类加载使静态编译难以去虚化与剪枝",
+      "breakthrough": "CHA 7 类依赖配合陷阱，零开销剪除冷路径",
+      "new_pain": "假设失效需从单帧展开多解释帧并重物质化",
+      "tone": "slate"
+    },
+    {
+      "era": "第 2 阶段",
+      "title": "OSR 栈上替换与 Handshake 退化",
+      "problem": "长循环未退出难升 C2，全局 STW 退化代价高",
+      "breakthrough": "回边 40000 触发 OSR；Handshake 局部补丁活帧",
+      "new_pain": "陷阱风暴破 400 次重编上限即永久停编跌回解释",
+      "tone": "blue"
+    },
+    {
+      "era": "第 3 阶段",
+      "title": "Intrinsic 438 项 + 动态别名 SIMD",
+      "problem": "同类型数组与 MemorySegment 别名阻断自动向量化",
+      "breakthrough": "JDK 26/27 两阶段推测检查配多版本，JEP 537 扩 SIMD",
+      "new_pain": "推测失败触发逆优化，Vector 拆箱需重装箱回堆",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "稳态峰值路线",
+      "detail": "代表性预热 + 控多态与别名，保持 C2 向量码零陷阱驻留",
+      "tone": "teal"
+    },
+    {
+      "title": "故障止血路线",
+      "detail": "监控 made not compilable 与逆优化频次，按需放宽停编阈值或退回标量",
+      "tone": "amber"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "基线出处",
+      "text": "参数与机制核对 OpenJDK 27 (jdk-27.0.1.1-ga)：deoptimization.cpp、parse1.cpp、superword.cpp 与 vtransform.cpp。",
+      "tone": "blue"
+    }
+  ],
+  "note": "导读全景：连接推测逆优化、OSR 与 SIMD 向量化三条主线。"
+}

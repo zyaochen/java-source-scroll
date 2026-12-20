@@ -1,0 +1,49 @@
+{
+  "type": "matrix_diff",
+  "title": "三起公开事故暴露停编风暴与别名向量化误编边界",
+  "subtitle": "从大厂集群永久停编到跨线程 Handshake 逆优化与 SuperWord 指针解析缺陷",
+  "badge": "事故对照",
+  "width": 1260,
+  "name_col_width": 200,
+  "name_col_title": "公开事故",
+  "columns": ["触发根因", "量化线上影响", "源码/机制定位", "治理与上游修复"],
+  "rows": [
+    {
+      "name": "Comcast Trino (2021)",
+      "subtitle": "永久停编风暴",
+      "badge": "37.46x CPU",
+      "tone": "red",
+      "cells": [
+        "高频逆优化撞破 PerMethodRecompilationCutoff=400 门槛",
+        "同查询 CPU 从 2.39 h 升至 3.73 d (89.52 h)，Worker 差约 30 倍",
+        "methodData.hpp inc_decompile_count() 置永久不可编译",
+        "放宽双阈值至 10000，查询降至 4m 51s 与 3.22 h CPU（减 96.4%）"
+      ]
+    },
+    {
+      "name": "Lucene / Solr (2024)",
+      "subtitle": "跨线程逆优化",
+      "badge": "+54.42% 耗时",
+      "tone": "amber",
+      "cells": [
+        "关闭共享 Arena 触发全局 Handshake 无差别逆优化读线程栈顶帧",
+        "DaCapo lusearch 从 1584 ms 退化至 2446 ms；Solr 千核慢 3 倍",
+        "ScopedMemoryAccess 误把未访共享段的活帧一并弹出重解释",
+        "JDK-8335480 仅逆优化含作用域访问的编译帧；单线程读改 Confined Arena"
+      ]
+    },
+    {
+      "name": "OpenJDK C2 (2025)",
+      "subtitle": "SuperWord 误编",
+      "badge": "静默错算",
+      "tone": "purple",
+      "cells": [
+        "MemPointerParser::canonicalize_raw_summands 误滤 is_NaN 替代 is_zero",
+        "丢失指针偏移项致运行时别名检查失效，向量重排静默算错结果",
+        "JDK-8324751 动态别名分析在长整型溢出/特殊偏移下暴露逻辑错漏",
+        "JDK-8369902 (PR #27848) 修正为过滤零缩放项并补全 MemorySegment 回归"
+      ]
+    }
+  ],
+  "note": "全部数据核对自 trino.io 2021、apache/lucene#13325、dacapobench#264 与 openjdk/jdk PR #20158/#27848。"
+}

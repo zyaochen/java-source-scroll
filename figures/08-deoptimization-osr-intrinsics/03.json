@@ -1,0 +1,59 @@
+{
+  "type": "log_tape",
+  "title": "单优化帧经 ScopeDesc 展开为多解释帧与堆对象",
+  "subtitle": "1 个 64 B C2 物理帧在逆优化时重物质化 3 个堆对象（96 B）并展开为 4 个解释帧（576 B）",
+  "badge": "栈帧展开",
+  "width": 1220,
+  "panels": [
+    {
+      "label": "(a) 逆优化前：4 层内联压入 1 个 64 B C2 物理帧，3 个未逃逸对象标量驻留寄存器",
+      "replicas": [
+        {
+          "label": "C2 物理栈帧",
+          "role": "64 B 单帧",
+          "icon": "bolt",
+          "tone": "blue",
+          "commit_idx": 1,
+          "entries": [
+            {"idx": 1, "term": 4, "cmd": "A..D 合并帧 64 B", "state": "committed"},
+            {"idx": 2, "term": 0, "cmd": "Point2D 驻 xmm", "state": "committed"},
+            {"idx": 3, "term": 0, "cmd": "Slice/arr 拆标量", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "触发 Uncommon Trap（如 null_check 编码 -11），跳过热路径进入 fetch_unroll_info_helper"
+    },
+    {
+      "label": "(b) 重建后：realloc_objects 堆分配 96 B（8 B 头），unpack_frames 写出 4 个 144 B 解释帧",
+      "replicas": [
+        {
+          "label": "堆上重物质化",
+          "role": "96 B (Lilliput)",
+          "icon": "server",
+          "tone": "amber",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 8, "cmd": "Point2D (24 B)", "state": "committed"},
+            {"idx": 2, "term": 8, "cmd": "SliceView (24 B)", "state": "committed"},
+            {"idx": 3, "term": 8, "cmd": "int[8] (48 B)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "解释器栈帧链",
+          "role": "576 B (9.0x)",
+          "icon": "clock",
+          "tone": "green",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "Frame A (144 B)", "state": "committed"},
+            {"idx": 2, "term": 0, "cmd": "Frame B (144 B)", "state": "committed"},
+            {"idx": 3, "term": 0, "cmd": "Frame C (144 B)", "state": "committed"},
+            {"idx": 4, "term": 0, "cmd": "Frame D (144 B)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "vframeArray 填充完成后受 NoSafepointVerifier 保护，不进入 Safepoint 以防 GC 漏扫"
+    }
+  ],
+  "note": "数据复算见 calc/08.py deopt_frame_unroll_and_remat_cost() 与 deoptimization.cpp / vframeArray.cpp。"
+}

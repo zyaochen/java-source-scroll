@@ -1,0 +1,35 @@
+{
+  "type": "state_machine",
+  "title": "对象逃逸态决定锁消除与标量替换能否最终落地",
+  "subtitle": "OpenJDK 27 ConnectionGraph 三态传播、可标量替换判定与 ReduceAllocationMerges 合并归约流转",
+  "badge": "逃逸状态机",
+  "width": 1280,
+  "row_height": 150,
+  "states": [
+    { "id": "alloc", "label": "Allocate 候选", "sub": "初态 NoEscape + SR", "row": 0, "col": 0, "tone": "blue" },
+    { "id": "noesc_sr", "label": "NoEscape 可标量", "sub": "拆独占内存切片", "row": 0, "col": 1, "tone": "green" },
+    { "id": "ram", "label": "RAM 合并归约", "sub": "SafePointScalarMerge", "row": 0, "col": 2, "tone": "purple" },
+    { "id": "eliminated", "label": "标量替换落地", "sub": "删分配+去锁+去屏障", "row": 0, "col": 3, "tone": "green", "icon": "crown" },
+    { "id": "noesc_nsr", "label": "NoEscape 不可标量", "sub": "仍消锁但留堆分配", "row": 1, "col": 1, "tone": "amber" },
+    { "id": "argesc", "label": "ArgEscape 参数逃逸", "sub": "BCEA<=150B/5层保不外泄", "row": 1, "col": 2, "tone": "amber" },
+    { "id": "global", "label": "GlobalEscape 全局逃逸", "sub": "指向 phantom_obj 留堆", "row": 1, "col": 3, "tone": "red", "icon": "crash" }
+  ],
+  "transitions": [
+    { "from": "alloc", "to": "noesc_sr", "label": "未出方法且<=64元/512字段", "tone": "green" },
+    { "from": "noesc_sr", "to": "eliminated", "label": "无阻止性 Phi/Store", "tone": "green", "curve": -0.25 },
+    { "from": "noesc_sr", "to": "ram", "label": "入 Phi 仅只读 Load/Cmp", "tone": "purple" },
+    { "from": "ram", "to": "eliminated", "label": "split_through_phi 消除", "tone": "green" },
+    { "from": "alloc", "to": "noesc_nsr", "label": "超64元/512字段/变下标", "tone": "amber" },
+    { "from": "ram", "to": "noesc_nsr", "label": "Phi 后写字段或数组合并", "tone": "red", "dashed": true },
+    { "from": "alloc", "to": "argesc", "label": "传参未内联且 BCEA 安全", "tone": "amber", "curve": 0.2 },
+    { "from": "argesc", "to": "global", "label": "超150B/5层或虚调", "tone": "red" },
+    { "from": "noesc_nsr", "to": "global", "label": "EA>20轮或>20s超时", "tone": "red", "dashed": true, "curve": 0.25 }
+  ],
+  "guards_title": "逃逸分析与标量替换安全不变量（Safety Guards）",
+  "guards": [
+    "单向升级：逃逸态仅沿 NoEscape → ArgEscape → GlobalEscape 单调上升，一旦降为 NSR 永不回升。",
+    "逆优化兜底：标量替换不在栈上建对象头，而是在存活 Safepoint 写 SafePointScalarObjectNode 供退解释时堆重建。",
+    "静默退让：ConnectionGraph 超过 20 轮或 20.0 秒即整体 bailout，不改理想图且不中断编译。"
+  ],
+  "note": "依据 OpenJDK 27 opto/escape.hpp、opto/escape.cpp:2060-3100 与 opto/macro.cpp:615-1017"
+}
