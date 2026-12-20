@@ -1,0 +1,72 @@
+{
+  "type": "matrix_diff",
+  "title": "四类类加载机制在委派方向与并发锁上各异",
+  "subtitle": "从标准双亲委派到容器反转、SPI 线程上下文与 JDK 15+ Hidden Class 横向对照",
+  "badge": "隔离与破局",
+  "width": 1260,
+  "name_col_title": "加载模式",
+  "name_col_width": 230,
+  "columns": [
+    "委派顺序",
+    "类型隔离边界",
+    "并发锁机制",
+    "典型卸载条件"
+  ],
+  "col_weights": [
+    1.1,
+    1.1,
+    1.1,
+    1.2
+  ],
+  "rows": [
+    {
+      "name": "标准双亲委派",
+      "subtitle": "App → Platform → Boot",
+      "badge": "JDK 默认",
+      "tone": "blue",
+      "cells": [
+        "先查已加载再逐级向上，模块内直派定义加载器",
+        "同父共享基类，防止核心类被替换",
+        "parallelLockMap 按类名分片加锁",
+        "内置三大加载器常驻，应用期不卸载"
+      ]
+    },
+    {
+      "name": "子优先反转加载",
+      "subtitle": "Tomcat / OSGi / 插件",
+      "badge": "容器隔离",
+      "tone": "amber",
+      "cells": [
+        "仅系统核心包向上委派，业务包优先本地加载",
+        "多应用可并存不同版本同名依赖库",
+        "需全继承链调用 registerAsParallelCapable",
+        "停止应用后清零所有引用，整 CLD 卸载"
+      ]
+    },
+    {
+      "name": "TCCL 逆向委派",
+      "subtitle": "JDBC / JNDI / SPI",
+      "badge": "服务发现",
+      "tone": "slate",
+      "cells": [
+        "Bootstrap 核心类通过线程上下文回调子加载器",
+        "打破父不见子限制，但易泄露线程上下文",
+        "依赖目标子加载器自身的并行锁实现",
+        "须及时还原 TCCL，否则线程池钉死加载器"
+      ]
+    },
+    {
+      "name": "Hidden Class",
+      "subtitle": "JEP 371 / Lambda / 代理",
+      "badge": "推荐动态类",
+      "tone": "green",
+      "cells": [
+        "不进加载器 Dictionary，不可被名称查找到",
+        "可借 NESTMATE 加入宿主访问控制巢",
+        "无加载器字典写竞争，独立轻量 CLD",
+        "非强引用 CLD 在类自身不可达时即独立卸载"
+      ]
+    }
+  ],
+  "note": "来源：OpenJDK 27 ClassLoader.java / MethodHandles.java 与 JEP 261 / JEP 371"
+}

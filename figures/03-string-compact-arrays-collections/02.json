@@ -1,0 +1,77 @@
+{
+  "type": "log_tape",
+  "title": "紧凑字符串叠加紧凑对象头让短串数组头缩至12B",
+  "subtitle": "36 字符 UUID 跨代内存剖面（CompressedOops + 8B 对齐）与 256 字符单汉字膨胀悬崖",
+  "badge": "内存剖面",
+  "width": 1160,
+  "panels": [
+    {
+      "label": "(a) 36 字符 UUID 字符串实例 + 底层数组总占用跨代对比（单对象 112B → 80B → 72B）",
+      "replicas": [
+        {
+          "label": "JDK 8 char[]",
+          "role": "112 B 合计",
+          "icon": "server",
+          "tone": "slate",
+          "entries": [
+            {"idx": 1, "term": 24, "cmd": "String(12+8+4pad)", "state": "normal"},
+            {"idx": 2, "term": 16, "cmd": "char[] 头(12+4)", "state": "normal"},
+            {"idx": 3, "term": 72, "cmd": "36x2B UTF-16", "state": "conflict"}
+          ]
+        },
+        {
+          "label": "JDK 24 LATIN1",
+          "role": "80 B 合计",
+          "icon": "server",
+          "tone": "amber",
+          "entries": [
+            {"idx": 1, "term": 24, "cmd": "String(12+10+2pad)", "state": "normal"},
+            {"idx": 2, "term": 16, "cmd": "byte[] 头(12+4)", "state": "normal"},
+            {"idx": 3, "term": 40, "cmd": "36B+4B对齐", "state": "committed"}
+          ]
+        },
+        {
+          "label": "JDK 27 LATIN1",
+          "role": "72 B (-35.7%)",
+          "icon": "crown",
+          "tone": "green",
+          "entries": [
+            {"idx": 1, "term": 24, "cmd": "String(8+10+6pad)", "state": "committed"},
+            {"idx": 2, "term": 12, "cmd": "byte[] 头(8+4)", "state": "committed"},
+            {"idx": 3, "term": 36, "cmd": "36B 零填充", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "JDK 27 +UseCompactObjectHeaders 使 byte[] 数组头由 16B 降至 12B，12+36=48B 恰好 8B 整除，1000 万条 UUID 省 381.5 MiB"
+    },
+    {
+      "label": "(b) 单字符越界膨胀悬崖：256 纯 ASCII（296 B）追加 1 个汉字瞬间跳至 552 B（+86.5%）",
+      "replicas": [
+        {
+          "label": "256 ASCII",
+          "role": "LATIN1 296 B",
+          "icon": "server",
+          "tone": "blue",
+          "entries": [
+            {"idx": 1, "term": 24, "cmd": "String(coder=0)", "state": "committed"},
+            {"idx": 2, "term": 12, "cmd": "byte[] 头 12B", "state": "committed"},
+            {"idx": 3, "term": 260, "cmd": "256B+4pad=260", "state": "committed"}
+          ]
+        },
+        {
+          "label": "256+1 汉字",
+          "role": "UTF16 552 B",
+          "icon": "crash",
+          "tone": "red",
+          "entries": [
+            {"idx": 1, "term": 24, "cmd": "String(coder=1)", "state": "conflict"},
+            {"idx": 2, "term": 12, "cmd": "byte[] 头 12B", "state": "conflict"},
+            {"idx": 3, "term": 516, "cmd": "514B+2pad=516", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "只要出现 1 个 > 0xFF 字符，整条 byte[] 升级为 UTF16（每字符 2 B），无混合编码中间态"
+    }
+  ],
+  "note": "来源：OpenJDK 27 String.java / arrayOop.hpp（length_offset=8, base_offset(T_BYTE)=12）与 calc/03.py（字节数为对齐后精确值）。"
+}

@@ -1,0 +1,25 @@
+{
+  "type": "decision_tree",
+  "title": "字符串去重须按生命周期与基数在四条路径间分流",
+  "subtitle": "区分身份等价需求与内存去重需求，避免高基数动态字符串击穿 StringTable",
+  "badge": "选型决策",
+  "width": 1180,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "是否需要与字面量保持 == 引用身份等价？"},
+    {"id": "q2", "kind": "question", "label": "去重集合基数是否低且有界（如枚举名、固定协议头）？"},
+    {"id": "o_intern", "kind": "recommend", "label": "有界使用 String.intern()", "detail": "适合数千级固定常量；配合 -XX:StringTableSize 预置避免初期翻倍", "tone": "blue"},
+    {"id": "q3", "kind": "question", "label": "重复串是否长期驻留老年代且 GC 可容忍后台去重？"},
+    {"id": "o_dedup", "kind": "recommend", "label": "开启 -XX:+UseStringDeduplication", "detail": "G1/ZGC/Shenandoah 后台共享 byte[]，无 JNI 开销，不污染 StringTable", "tone": "green"},
+    {"id": "o_lru", "kind": "recommend", "label": "应用层有界缓存（LRU / ConcurrentHashMap）", "detail": "按业务域可控驱逐，堆内管理零 native 膨胀，如 Jackson 3 默认关闭 intern", "tone": "teal"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：对动态 JSON 键、UUID 或用户文本调 intern()", "detail": "5000 万条触顶 2^24 桶并消耗约 1272.4 MiB 原生表与弱根内存，且仍需跨 JNI", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "q2", "label": "是（需 ==）", "tone": "blue"},
+    {"from": "q1", "to": "q3", "label": "否（仅省内存）", "tone": "green"},
+    {"from": "q2", "to": "o_intern", "label": "低基数有界", "tone": "blue"},
+    {"from": "q2", "to": "warn", "label": "高基数无界", "tone": "red"},
+    {"from": "q3", "to": "o_dedup", "label": "长命高重复", "tone": "green"},
+    {"from": "q3", "to": "o_lru", "label": "短命或按域隔离", "tone": "teal"}
+  ],
+  "note": "来源：OpenJDK 27 stringTable.cpp / stringDedup.cpp、JEP 192、FasterXML jackson-core #332/#378 与 calc/03.py。"
+}

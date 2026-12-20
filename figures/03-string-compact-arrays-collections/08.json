@@ -1,0 +1,39 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "读写分离叠加桶头锁与128B填充槽消除多核争用",
+  "subtitle": "ConcurrentHashMap 写路径锁粒度、TreeBin 寄生读写锁、分片计数与递归重入陷阱",
+  "badge": "并发拓扑",
+  "width": 1180,
+  "body_height": 470,
+  "nodes": [
+    {"id": "empty", "label": "空桶 CAS", "tag": "无锁 casTabAt", "angle": -90, "tone": "green", "icon": "bolt"},
+    {"id": "list", "label": "链表桶头", "tag": "synchronized(f)", "angle": -30, "tone": "blue", "icon": "server"},
+    {"id": "tree", "label": "TreeBin", "tag": "WRITER/READER", "angle": 30, "tone": "purple", "icon": "crown"},
+    {"id": "resv", "label": "ReservationNode", "tag": "RESERVED=-3", "angle": 90, "tone": "red", "icon": "crash"},
+    {"id": "base", "label": "baseCount", "tag": "无争用 CAS", "angle": 150, "tone": "amber", "icon": "clock"},
+    {"id": "cells", "label": "CounterCell[]", "tag": "@Contended 272B", "angle": 210, "tone": "teal", "icon": "server"}
+  ],
+  "groups": [
+    {"label": "桶级并发写域（互不阻塞）", "members": ["empty", "list", "tree"], "tone": "blue"},
+    {"label": "分片计数域（消伪共享）", "members": ["base", "cells"], "tone": "teal"}
+  ],
+  "edges": [
+    {"from": "empty", "to": "resv", "label": "computeIfAbsent 占位", "tone": "red", "curve": 16},
+    {"from": "list", "to": "tree", "label": "binCount>=8 & n>=64", "tone": "purple", "curve": 14},
+    {"from": "base", "to": "cells", "label": "CAS 失败转分片", "tone": "teal", "dashed": true, "curve": -16}
+  ],
+  "side_notes": [
+    {
+      "title": "寄生读写锁",
+      "text": "TreeBin 旋转平衡时持 WRITER(1) 位，读线程不阻塞而退回遍历 first 链表，免去读锁停顿。",
+      "tone": "purple"
+    },
+    {
+      "title": "递归重入警报",
+      "text": "computeIfAbsent 回调内再写同表且哈希撞入同一桶时，命中 ReservationNode：JDK 8 死循环，JDK 9+ 抛 Recursive update。",
+      "tone": "red"
+    }
+  ],
+  "note": "来源：OpenJDK 27 ConcurrentHashMap.java（lines 596–599, 1025–1092, 1718–1805, 2592–2606, 2799–2942）与 globals.hpp（ContendedPaddingWidth=128）。"
+}

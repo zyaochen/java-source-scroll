@@ -1,0 +1,62 @@
+{
+  "type": "evolution_chain",
+  "title": "六十四位对象头从十六字节压缩至八字节的四步演进",
+  "subtitle": "从宽类指针到压缩类指针，再到偏向锁退场与 Lilliput 紧凑头默认启用",
+  "badge": "演进链",
+  "width": 1240,
+  "cols": 4,
+  "steps": [
+    {
+      "era": "JDK 6–8 早期",
+      "title": "16 B 宽头（8B mark + 8B Klass*）",
+      "problem": "64 位原生指针令空对象与小对象头占去过半空间",
+      "breakthrough": "oop 与 Klass 分离避免每实例携带 C++ vtable",
+      "new_pain": "小对象头膨胀 100%，L1/L2 缓存行密度大降",
+      "tone": "slate"
+    },
+    {
+      "era": "JDK 8–23 主流",
+      "title": "12 B 压缩类头（+4B klass_gap）",
+      "problem": "8 B Klass* 仅寻址少数元数据类却占据全宽槽位",
+      "breakthrough": "32 位 narrowKlass 寻址 4 GiB 类空间，头缩至 12 B",
+      "new_pain": "偏向锁与锁栈占据 markWord，头仍占 12–16 B",
+      "tone": "amber"
+    },
+    {
+      "era": "JDK 15–25 铺路",
+      "title": "去偏向锁 + JEP 450/519 紧凑头",
+      "problem": "偏向锁撤销昂贵且阻塞 markWord 位域重构",
+      "breakthrough": "JEP 374 退役偏向锁，ObjectMonitorTable 解绑 markWord",
+      "new_pain": "JDK 24/25 仍需显式开启 UseCompactObjectHeaders",
+      "tone": "blue"
+    },
+    {
+      "era": "JDK 27 默认",
+      "title": "8 B 紧凑头（JEP 534 默认开启）",
+      "problem": "传统 12 B 头在 32–64 B 小对象负载中仍吞噬 20% 堆",
+      "breakthrough": "22 位 narrowKlass 嵌入 markWord 高位，SPECjbb 堆减 22%",
+      "new_pain": "单 JVM 类上限 419 万，byte[] 首元素偏移移至 12 B",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "JDK 27 默认路径（Lilliput 1）",
+      "detail": "8 B 头 + ObjectMonitorTable 默认开启 + 移除非压缩 Klass*（JDK-8363996）",
+      "tone": "green"
+    },
+    {
+      "title": "Lilliput 2 前沿探索",
+      "detail": "目标 4 B 对象头：19 位 narrowKlass + 外置紧凑哈希 + 4 KiB 滑窗转发",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "来源核对",
+      "text": "JDK 27 globals.hpp / markWord.hpp / JEP 374、450、519、534；SPECjbb2015 堆降 22%、CPU 降 8%、GC 次数降 15%。",
+      "tone": "blue"
+    }
+  ],
+  "note": "来源：OpenJDK 27 (jdk-27.0.1.1-ga) markWord.hpp、globals.hpp 与 JEP 374/450/519/534。"
+}

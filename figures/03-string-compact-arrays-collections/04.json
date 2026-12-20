@@ -1,0 +1,31 @@
+{
+  "type": "spacetime",
+  "title": "ServiceThread在安全点外并发扩容并回收死弱引用",
+  "subtitle": "JDK 27 StringTable（ConcurrentHashTable + OopStorage）从 intern() 查插到异步清理全时序",
+  "badge": "并发时序",
+  "width": 1220,
+  "lane_height": 90,
+  "nodes": [
+    {"id": "app", "label": "Java 线程", "role": "调用 String.intern()", "tone": "blue", "icon": "bolt"},
+    {"id": "cds", "label": "CDS 共享表", "role": "只读 CompactHashtable", "tone": "teal", "icon": "crown"},
+    {"id": "cht", "label": "StringTable", "role": "ConcurrentHashTable", "tone": "blue", "icon": "server"},
+    {"id": "gc", "label": "GC + OopStorage", "role": "WeakHandle 弱根管理", "tone": "purple", "icon": "clock"},
+    {"id": "svc", "label": "ServiceThread", "role": "安全点外异步维护", "tone": "green", "icon": "server"}
+  ],
+  "events": [
+    {"node": "cht", "t": 4.2, "kind": "commit", "label": "insert WeakHandle", "tone": "blue"},
+    {"node": "gc", "t": 6.0, "kind": "dot", "label": "无强引用 String 回收", "tone": "purple"},
+    {"node": "svc", "t": 9.4, "kind": "commit", "label": "分批 grow/clean + ThreadBlockInVM", "pos": "below", "tone": "green"}
+  ],
+  "messages": [
+    {"from": "app", "to": "cds", "t1": 0.6, "t2": 1.6, "label": "1. lookup_shared(hash)", "mono": true, "tone": "teal"},
+    {"from": "app", "to": "cht", "t1": 2.0, "t2": 3.0, "label": "2. do_lookup() 未命中", "mono": true, "tone": "blue"},
+    {"from": "app", "to": "cht", "t1": 3.2, "t2": 4.1, "label": "3. do_intern() 通知 StringDedup", "tone": "blue"},
+    {"from": "gc", "to": "svc", "t1": 6.3, "t2": 7.5, "label": "4. gc_notification(dead>0.5 或 load>2.0)", "tone": "amber"},
+    {"from": "svc", "to": "cht", "t1": 7.8, "t2": 10.4, "label": "5. GrowTask 优先 / BulkDeleteTask", "tone": "green"}
+  ],
+  "callouts": [
+    {"node": "cht", "t": 9.3, "text": "单链 >= REHASH_LEN(100) 且不可继续扩容时，才执行 Safepoint VM_RehashStringTable 切 HalfSipHash-32。", "side": "bottom", "tone": "red"}
+  ],
+  "note": "来源：OpenJDK 27 src/hotspot/share/classfile/stringTable.cpp（PREF_AVG_LIST_LEN=2.0, END_SIZE=24, REHASH_LEN=100, CLEAN_DEAD_HIGH_WATER_MARK=0.5）。"
+}

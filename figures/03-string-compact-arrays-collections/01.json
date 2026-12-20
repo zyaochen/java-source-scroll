@@ -1,0 +1,62 @@
+{
+  "type": "evolution_chain",
+  "title": "字符串与哈希表四代演进把内存与锁边界压到桶级",
+  "subtitle": "从 JDK 7 固定数组与分段锁，到 JDK 27 紧凑编码、8B 对象头与桶头无锁读",
+  "badge": "演进主线",
+  "width": 1240,
+  "cols": 4,
+  "steps": [
+    {
+      "era": "JDK 6–7",
+      "title": "char[] 与分段锁基线",
+      "problem": "纯英文串白费一半堆空间，固定 StringTable 与 16 段锁限制扩展",
+      "breakthrough": "String.intern 迁出 PermGen，ConcurrentHashMap 引入 Segment",
+      "new_pain": "CVE-2011-4858 哈希碰撞打满单核，StringTable 60013 槽难扩容",
+      "tone": "slate"
+    },
+    {
+      "era": "JDK 8",
+      "title": "红黑树与桶头锁重写",
+      "problem": "链表碰撞退化至 O(n)，分段锁在多核下并发度受限",
+      "breakthrough": "JEP 180 树化阈值 8/6/64，JEP 155 改 Node+CAS+桶头 synchronized",
+      "new_pain": "computeIfAbsent 递归碰撞陷入死循环（JDK-8062841），已命中仍加锁",
+      "tone": "amber"
+    },
+    {
+      "era": "JDK 9–13",
+      "title": "紧凑串与并发驻留表",
+      "problem": "UTF-16 占堆过高，StringTable 扫根拉长 STW 停顿，零哈希反复重算",
+      "breakthrough": "JEP 254 byte[]+coder，JDK-8195097 并发表，JDK-8221836 hashIsZero",
+      "new_pain": "单字符越界立即膨胀 2 倍，传统 12B 对象头限制短串与节点压缩",
+      "tone": "blue"
+    },
+    {
+      "era": "JDK 19–27",
+      "title": "8B 紧凑头与常量折叠",
+      "problem": "预估容量易误用，短串数组头 16B 与 Node 32B 仍有对齐冗余",
+      "breakthrough": "HashMap.newHashMap、@Stable hash、JEP 519 8B 头默认开启",
+      "new_pain": "Node 缩至 24B、byte[] 头缩至 12B，但递归重入与误用 intern 仍需治理",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "内存密度主线",
+      "detail": "JEP 254 LATIN1 压缩 + JEP 519 8B 头，1000 万 36 字符 UUID 堆占用从 1068.1 MiB 降至 686.6 MiB（-35.7%）",
+      "tone": "teal"
+    },
+    {
+      "title": "并发伸缩主线",
+      "detail": "StringTable 迁出 Safepoint 并发扩容，ConcurrentHashMap 借 ForwardingNode 与 272B CounterCell 消除全局争用",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "源码基线",
+      "text": "OpenJDK 27 (jdk-27.0.1.1-ga)：UseCompactObjectHeaders=true、CompactStrings=true、defaultStringTableSize=65536。",
+      "tone": "blue"
+    }
+  ],
+  "note": "来源：OpenJDK 27 String.java / stringTable.cpp / HashMap.java / ConcurrentHashMap.java / JEP 180 / 155 / 254 / 519 与 calc/03.py。"
+}

@@ -1,0 +1,49 @@
+{
+  "type": "matrix_diff",
+  "title": "三起公开事故的底层机制根因与源码级修复对照",
+  "subtitle": "从指针宽度跳变、31 位哈希碰撞到 12 B 数组基址错位，三条故障链都直指对象头底层假设",
+  "badge": "事故对照",
+  "width": 1240,
+  "name_col_width": 196,
+  "name_col_title": "公开事故",
+  "columns": ["触发条件与现象", "对象头/内存布局根因", "量化影响", "修复与防护护栏"],
+  "rows": [
+    {
+      "name": "Elastic / Atlassian",
+      "subtitle": "2016–2025 · 32G 断崖",
+      "badge": "指针越界",
+      "tone": "red",
+      "cells": [
+        "堆设为 -Xmx32G..47G 后有效容量反降并触发 OOM",
+        "null 保护页扣减后上限 < 32 GiB，COOP 静默关闭，引用 4 B 变 8 B",
+        "4-ref 节点 +50%；33 GiB 比 31 GiB 少装 29.0% 对象",
+        "压在 <=31 GiB 或直跳 >=48 GiB，启动核验 coops 日志"
+      ]
+    },
+    {
+      "name": "Apache Seata / Fastjson2",
+      "subtitle": "2026 · Issue #8331",
+      "badge": "哈希碰撞",
+      "tone": "amber",
+      "cells": [
+        "JSONB $ref 丢失索引（$.msgs.msgIds 替 $.msgs[0].msgIds）",
+        "markWord 哈希仅 31 位（2^31-1），Fastjson2 误用其当唯一类标识",
+        "顺序解码 40 个无效字段，200/200 并发解码全部失败",
+        "哈希仅作初筛，命中后以 Class 引用 == 做精确判等"
+      ]
+    },
+    {
+      "name": "OpenJDK JDK-8380060",
+      "subtitle": "2026 · PR #30775/#30873",
+      "badge": "12B 错位",
+      "tone": "purple",
+      "cells": [
+        "开 +UseCompactObjectHeaders 后 C2 编译字符串前 4 字节清零",
+        "COH 下 byte[] 首元素偏移由 16 B 改为非 8 B 对齐的 12 B",
+        "C2 generate_block_arraycopy 初始 32 位 LoadI 被 IGVN 折叠为 0",
+        "修复 clone ArrayCopyNode 更新全 memory slice 与 alias index（JDK 27 b20）"
+      ]
+    }
+  ],
+  "note": "来源：Elastic Blog、Atlassian Support KB、apache/incubator-seata#8331 与 openjdk/jdk#30775/#30873。"
+}

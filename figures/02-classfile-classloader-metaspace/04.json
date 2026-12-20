@@ -1,0 +1,123 @@
+{
+  "type": "spacetime",
+  "title": "双亲委派自底向上查缓存并按类名分片加锁",
+  "subtitle": "ClassLoader.loadClass() 配合 parallelLockMap 与 HotSpot PlaceholderTable 防重复定义",
+  "badge": "并发加载",
+  "width": 1240,
+  "lane_height": 100,
+  "nodes": [
+    {
+      "id": "app",
+      "label": "AppClassLoader",
+      "role": "并行可加载",
+      "tone": "blue"
+    },
+    {
+      "id": "plat",
+      "label": "PlatformLoader",
+      "role": "JDK 平台模块",
+      "tone": "teal"
+    },
+    {
+      "id": "boot",
+      "label": "Bootstrap (C++)",
+      "role": "java.base",
+      "tone": "slate"
+    },
+    {
+      "id": "sd",
+      "label": "SystemDictionary",
+      "role": "PlaceholderTable",
+      "tone": "green"
+    }
+  ],
+  "messages": [
+    {
+      "from": "app",
+      "to": "plat",
+      "t1": 1.8,
+      "t2": 2.6,
+      "label": "parent.loadClass(name)",
+      "tone": "blue"
+    },
+    {
+      "from": "plat",
+      "to": "boot",
+      "t1": 3.0,
+      "t2": 3.8,
+      "label": "findBootstrapClassOrNull",
+      "tone": "teal"
+    },
+    {
+      "from": "boot",
+      "to": "plat",
+      "t1": 4.2,
+      "t2": 5.0,
+      "label": "null (未命中)",
+      "tone": "slate",
+      "dashed": true
+    },
+    {
+      "from": "plat",
+      "to": "app",
+      "t1": 5.4,
+      "t2": 6.2,
+      "label": "ClassNotFound",
+      "tone": "amber",
+      "dashed": true
+    },
+    {
+      "from": "app",
+      "to": "sd",
+      "t1": 6.8,
+      "t2": 7.6,
+      "label": "defineClass + DEFINE_CLASS 占位",
+      "tone": "green"
+    },
+    {
+      "from": "sd",
+      "to": "app",
+      "t1": 8.0,
+      "t2": 8.8,
+      "label": "写入 Dictionary 返回 Class",
+      "tone": "green",
+      "dashed": true
+    }
+  ],
+  "events": [
+    {
+      "node": "app",
+      "t": 0.9,
+      "label": "锁 parallelLockMap[name]",
+      "tone": "blue",
+      "kind": "dot",
+      "pos": "above"
+    },
+    {
+      "node": "app",
+      "t": 6.5,
+      "label": "findClass 读 JAR",
+      "tone": "blue",
+      "kind": "commit",
+      "pos": "below"
+    },
+    {
+      "node": "sd",
+      "t": 7.8,
+      "label": "检测循环继承/重复定义",
+      "tone": "green",
+      "kind": "commit",
+      "pos": "above"
+    }
+  ],
+  "callouts": [
+    {
+      "node": "app",
+      "t": 1.2,
+      "text": "未注册并行则锁 this 易死锁",
+      "side": "bottom",
+      "tone": "red"
+    }
+  ],
+  "note": "来源：OpenJDK 27 ClassLoader.java / systemDictionary.cpp / placeholders.hpp"
+}

@@ -1,0 +1,85 @@
+{
+  "type": "matrix_diff",
+  "title": "四类容器节点体积与三起公开事故根因边界对照",
+  "subtitle": "JDK 27 8B 紧凑头压缩效果（CompressedOops）及真实生产故障的触发与止血方案",
+  "badge": "成本与故障",
+  "width": 1220,
+  "name_col_width": 190,
+  "name_col_title": "组件 / 事故",
+  "columns": ["基线体积 / 故障指标", "优化后体积 / 改善指标", "退化或故障触发点", "根因治理与防护"],
+  "rows": [
+    {
+      "name": "HashMap / CHM Node",
+      "subtitle": "常规链表节点",
+      "badge": "-25.0%",
+      "tone": "green",
+      "cells": [
+        "JDK 24: 32 B (12B头+16B+4pad)",
+        "JDK 27: 24 B (8B头+16B零填充)",
+        "未按 0.75 预估容量导致翻倍重建",
+        "用 HashMap.newHashMap(n) 预分配"
+      ]
+    },
+    {
+      "name": "HashMap / CHM TreeNode",
+      "subtitle": "红黑树节点",
+      "badge": "2x 体积",
+      "tone": "amber",
+      "cells": [
+        "JDK 24: 56 B / 48 B",
+        "JDK 27: 56 B / 48 B (不变)",
+        "糟糕 hashCode 使大量桶长期停留在树态",
+        "改善哈希散列，避免用可变对象作键"
+      ]
+    },
+    {
+      "name": "CHM CounterCell",
+      "subtitle": "@Contended 计数槽",
+      "badge": "272 B",
+      "tone": "teal",
+      "cells": [
+        "JDK 24: 280 B (含前后 128B)",
+        "JDK 27: 272 B (含前后 128B)",
+        "大量小 ConcurrentHashMap 高并发写膨胀",
+        "按需共享或评估槽数（上限 NCPU）"
+      ]
+    },
+    {
+      "name": "Tomcat CVE-2011-4858",
+      "subtitle": "2011 HashDoS",
+      "badge": "公开事故",
+      "tone": "red",
+      "cells": [
+        "2.19 MiB POST / 65536 同哈希键",
+        "红黑树将比较次数降 2048 倍",
+        "31x 多项式碰撞令链表比较升至 21.5 亿次",
+        "JEP 180 树化 + 限参 maxParameterCount"
+      ]
+    },
+    {
+      "name": "Jackson #332/#378",
+      "subtitle": "2016–2017 intern",
+      "badge": "公开事故",
+      "tone": "red",
+      "cells": [
+        "解析 4098.7 us/op, GC 0.191 s",
+        "关 intern: 2320.2 us/op, GC 0.077 s",
+        "高基数 JSON 键默认 intern 拖累表与 GC",
+        "Jackson 3 默认关 INTERN_FIELD_NAMES"
+      ]
+    },
+    {
+      "name": "Micronaut #5469",
+      "subtitle": "2021 递归碰撞",
+      "badge": "公开事故",
+      "tone": "red",
+      "cells": [
+        "n=16 撞桶概率 6.25% (ECS 偶发)",
+        "先算后插 / 独立锁消除重入异常",
+        "嵌套 computeIfAbsent 撞桶遇 ReservationNode",
+        "解耦嵌套回调，遵守映射函数不回写契约"
+      ]
+    }
+  ],
+  "note": "来源：OpenJDK 27 源码、oCERT-2011-003、FasterXML jackson-core #332/#378、micronaut-core #5469 与 calc/03.py。"
+}

@@ -1,0 +1,114 @@
+{
+  "type": "spacetime",
+  "title": "缺失并行锁与循环静态初始化均可锁死启动线程",
+  "subtitle": "复现 Apache Sedona #2465 双线程 clinit 监视器死锁（对比 Spring Boot #41665 并行锁退化）",
+  "badge": "公开事故复盘",
+  "width": 1240,
+  "lane_height": 100,
+  "nodes": [
+    {
+      "id": "t59",
+      "label": "Thread #59",
+      "role": "Executor 任务线程",
+      "tone": "blue"
+    },
+    {
+      "id": "lvl",
+      "label": "Level clinit 锁",
+      "role": "Level extends Priority",
+      "tone": "amber"
+    },
+    {
+      "id": "pri",
+      "label": "Priority clinit 锁",
+      "role": "静态字段引用 Level",
+      "tone": "red"
+    },
+    {
+      "id": "t51",
+      "label": "Thread #51",
+      "role": "pool-10-thread-4",
+      "tone": "purple"
+    }
+  ],
+  "messages": [
+    {
+      "from": "t59",
+      "to": "lvl",
+      "t1": 1.2,
+      "t2": 2.0,
+      "label": "LogManager 触发 Level 初始化",
+      "tone": "blue"
+    },
+    {
+      "from": "t51",
+      "to": "pri",
+      "t1": 1.4,
+      "t2": 2.2,
+      "label": "Class.forName 触发 Priority 初始化",
+      "tone": "purple"
+    },
+    {
+      "from": "t59",
+      "to": "pri",
+      "t1": 3.5,
+      "t2": 4.8,
+      "label": "需先初始化父类 Priority（阻塞）",
+      "tone": "red",
+      "style": "slow"
+    },
+    {
+      "from": "t51",
+      "to": "lvl",
+      "t1": 3.7,
+      "t2": 5.0,
+      "label": "静态块引用 Level.DEBUG（阻塞）",
+      "tone": "red",
+      "style": "slow"
+    }
+  ],
+  "events": [
+    {
+      "node": "lvl",
+      "t": 2.3,
+      "label": "Thread #59 持锁",
+      "tone": "amber",
+      "kind": "commit",
+      "pos": "above"
+    },
+    {
+      "node": "pri",
+      "t": 2.5,
+      "label": "Thread #51 持锁",
+      "tone": "red",
+      "kind": "commit",
+      "pos": "below"
+    },
+    {
+      "node": "t59",
+      "t": 5.6,
+      "label": "RUNNABLE 永久挂死",
+      "tone": "red",
+      "kind": "crash",
+      "pos": "above"
+    },
+    {
+      "node": "t51",
+      "t": 5.6,
+      "label": "RUNNABLE 永久挂死",
+      "tone": "red",
+      "kind": "crash",
+      "pos": "below"
+    }
+  ],
+  "callouts": [
+    {
+      "node": "t51",
+      "t": 5.6,
+      "text": "即使启用 parallelLockMap，clinit 循环仍会死锁",
+      "side": "bottom",
+      "tone": "red"
+    }
+  ],
+  "note": "来源：apache/sedona#2465（2025）与 spring-projects/spring-boot#41665（2024）"
+}

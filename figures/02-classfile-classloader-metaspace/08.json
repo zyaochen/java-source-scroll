@@ -1,0 +1,110 @@
+{
+  "type": "decision_tree",
+  "title": "动态生成类需按复用频度与隔离要求选加载路径",
+  "subtitle": "规避 Metaspace OOM 与 ClassLoader 钉死泄漏的工程决策树",
+  "badge": "动态类治理",
+  "width": 1240,
+  "nodes": [
+    {
+      "id": "q1",
+      "kind": "question",
+      "label": "是否高频运行时生成字节码?",
+      "detail": "代理 / 脚本 / 表达式 / 序列化器",
+      "tone": "blue"
+    },
+    {
+      "id": "r_static",
+      "kind": "recommend",
+      "label": "优先复用常规类与 Class-File API",
+      "detail": "启动期静态生成或用 java.lang.classfile 替代旧 ASM",
+      "tone": "green"
+    },
+    {
+      "id": "q2",
+      "kind": "question",
+      "label": "生成类数量是否有限且可按签名缓存?",
+      "detail": "如固定接口代理 / 热规则模板",
+      "tone": "blue"
+    },
+    {
+      "id": "r_cache",
+      "kind": "recommend",
+      "label": "有界 LRU 缓存 + MethodHandle",
+      "detail": "按表达式指纹复用，避免每请求 defineClass",
+      "tone": "green"
+    },
+    {
+      "id": "q3",
+      "kind": "question",
+      "label": "是否需独立卸载且无需按名引用?",
+      "detail": "一次性脚本 / Lambda / 适配桩",
+      "tone": "teal"
+    },
+    {
+      "id": "r_hidden",
+      "kind": "recommend",
+      "label": "Lookup.defineHiddenClass 非强引用",
+      "detail": "1 KiB 最小块，类失活即单独卸载，无须等加载器死",
+      "tone": "green"
+    },
+    {
+      "id": "r_iso",
+      "kind": "recommend",
+      "label": "独立短命 URLClassLoader 隔离",
+      "detail": "卸载前清空 ThreadLocal / 静态缓存 / JDBC / 线程",
+      "tone": "amber"
+    },
+    {
+      "id": "anti",
+      "kind": "antipattern",
+      "label": "反模式：向 AppClassLoader 持续定义类",
+      "detail": "AppLoader 永不卸载，2 类/秒 8.65 小时耗尽 1 GiB",
+      "tone": "red"
+    }
+  ],
+  "edges": [
+    {
+      "from": "q1",
+      "to": "r_static",
+      "label": "否",
+      "tone": "green"
+    },
+    {
+      "from": "q1",
+      "to": "q2",
+      "label": "是",
+      "tone": "blue"
+    },
+    {
+      "from": "q2",
+      "to": "r_cache",
+      "label": "可复用",
+      "tone": "green"
+    },
+    {
+      "from": "q2",
+      "to": "q3",
+      "label": "按需漂移",
+      "tone": "teal"
+    },
+    {
+      "from": "q3",
+      "to": "r_hidden",
+      "label": "是",
+      "tone": "green"
+    },
+    {
+      "from": "q3",
+      "to": "r_iso",
+      "label": "需按名加载",
+      "tone": "amber"
+    },
+    {
+      "from": "q3",
+      "to": "anti",
+      "label": "直接 defineClass",
+      "tone": "red"
+    }
+  ],
+  "note": "来源：JEP 371 / JEP 416 / JEP 484 与 calc/02.py 泄漏速率算例"
+}

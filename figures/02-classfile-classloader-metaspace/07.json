@@ -1,0 +1,55 @@
+{
+  "type": "evolution_chain",
+  "title": "紧凑对象头用 22 位窄指针与移位守住 4 GiB 类空间",
+  "subtitle": "JDK 27 默认开启 UseCompactObjectHeaders=true 后 CompressedClassSpace 容量与对齐边界",
+  "badge": "JEP 519",
+  "width": 1240,
+  "steps": [
+    {
+      "era": "Non-COH (传统)",
+      "title": "32 位窄类指针",
+      "problem": "对象头需 12 B（8 B mark + 4 B klass）",
+      "breakthrough": "shift=0 按 8 B 对齐，1 GiB 可放 178.9 万类",
+      "new_pain": "每对象多耗 4 B，4 GiB 硬帽不可突破",
+      "tone": "slate"
+    },
+    {
+      "era": "JDK 27 默认 COH",
+      "title": "22 位塞入 64 位头",
+      "problem": "22 位无移位仅寻址 4 MiB 类空间",
+      "breakthrough": "按 CCS 长度动态选 shift=6..10 缩放寻址",
+      "new_pain": "Klass 按 2^shift 对齐产生槽位填充",
+      "tone": "blue"
+    },
+    {
+      "era": "默认 1 GiB CCS",
+      "title": "shift=9 (512 B 对齐)",
+      "problem": "典型 600 B InstanceKlass 向上占 1024 B",
+      "breakthrough": "单实例默认可承载 1,048,575 个类",
+      "new_pain": "受 MaxMetaspaceSize 80% 规则静默裁剪",
+      "tone": "teal"
+    },
+    {
+      "era": "上限 4 GiB CCS",
+      "title": "shift=10 (1024 B 对齐)",
+      "problem": "2^(22+10) 恰好触达 4 GiB 编码天花板",
+      "breakthrough": "最大 4,194,303 类（2^22 - 1 全满）",
+      "new_pain": "超限直接抛 Compressed class space OOM",
+      "tone": "green"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "80% 裁剪陷阱",
+      "text": "若设 MaxMetaspaceSize=512 MiB，ergo 自动把 1 GiB CCS 压到 416 MiB（向上对齐 16 MiB 根块）。",
+      "tone": "amber"
+    },
+    {
+      "title": "OOM 文案区分",
+      "text": "类空间耗尽报 Compressed class space；非类元数据超限报 Metaspace（metaspace.cpp）。",
+      "tone": "red"
+    }
+  ],
+  "note": "来源：OpenJDK 27 compressedKlass.cpp / metaspace.cpp 与 calc/02.py",
+  "cols": 2
+}

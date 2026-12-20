@@ -1,0 +1,104 @@
+{
+  "type": "state_machine",
+  "title": "加载验证准备解析初始化五步严格守序推进",
+  "subtitle": "JVMS 第 5 章类生命周期与 HotSpot InstanceKlass::_init_state 转换约束",
+  "badge": "JVMS Ch.5",
+  "width": 1220,
+  "row_height": 150,
+  "states": [
+    {
+      "id": "load",
+      "label": "Loading",
+      "sub": "字节流 → InstanceKlass",
+      "row": 0,
+      "col": 0,
+      "tone": "blue"
+    },
+    {
+      "id": "verify",
+      "label": "Verification",
+      "sub": "StackMapTable 线性校验",
+      "row": 0,
+      "col": 1,
+      "tone": "blue"
+    },
+    {
+      "id": "prep",
+      "label": "Preparation",
+      "sub": "静态字段分配并清零",
+      "row": 0,
+      "col": 2,
+      "tone": "teal"
+    },
+    {
+      "id": "resolve",
+      "label": "Resolution",
+      "sub": "符号引用转直接指针",
+      "row": 1,
+      "col": 2,
+      "tone": "teal"
+    },
+    {
+      "id": "init",
+      "label": "Initialization",
+      "sub": "持初始化锁执行 clinit",
+      "row": 1,
+      "col": 1,
+      "tone": "green"
+    },
+    {
+      "id": "err",
+      "label": "Init Error",
+      "sub": "标记失败并禁后续使用",
+      "row": 1,
+      "col": 0,
+      "tone": "red"
+    }
+  ],
+  "transitions": [
+    {
+      "from": "load",
+      "to": "verify",
+      "label": "解析入字典",
+      "tone": "blue"
+    },
+    {
+      "from": "verify",
+      "to": "prep",
+      "label": "格式与类型合法",
+      "tone": "blue"
+    },
+    {
+      "from": "prep",
+      "to": "resolve",
+      "label": "可延迟至首次使用",
+      "tone": "teal",
+      "dashed": true
+    },
+    {
+      "from": "prep",
+      "to": "init",
+      "label": "首次主动引用触发",
+      "tone": "green"
+    },
+    {
+      "from": "resolve",
+      "to": "init",
+      "label": "解析校验约束通过",
+      "tone": "green"
+    },
+    {
+      "from": "init",
+      "to": "err",
+      "label": "clinit 抛未捕获异常",
+      "tone": "red"
+    }
+  ],
+  "guards_title": "生命周期核心不变量（HotSpot 实测）",
+  "guards": [
+    "1. Preparation 仅赋零值（0 / false / null），只有 ConstantValue 常量字段在此阶段写入字面量。",
+    "2. Initialization 通过 InstanceKlass 初始化监视器串行化，后续请求遇 Init Error 直接抛 NoClassDefFoundError。",
+    "3. Resolution 允许在 Initialization 之后按需触发（惰性解析），由 LoaderConstraintTable 守护跨加载器类型一致。"
+  ],
+  "note": "来源：JVMS SE 27 Chapter 5 与 OpenJDK 27 systemDictionary.cpp / instanceKlass.cpp"
+}

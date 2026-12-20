@@ -1,0 +1,28 @@
+{
+  "type": "state_machine",
+  "title": "单字符越界触发UTF16膨胀且零哈希靠独立标志免重算",
+  "subtitle": "String / AbstractStringBuilder 编码转换与 String.hashCode 良性数据竞争缓存状态机",
+  "badge": "编码与哈希",
+  "width": 1160,
+  "row_height": 175,
+  "states": [
+    {"id": "latin1", "label": "LATIN1 (coder=0)", "sub": "每字符 1 B，长度=value.length", "row": 0, "col": 0, "tone": "blue", "icon": "server"},
+    {"id": "utf16", "label": "UTF16 (coder=1)", "sub": "每字符 2 B，长度=value.length>>1", "row": 0, "col": 1, "tone": "amber", "icon": "bolt"},
+    {"id": "h_init", "label": "hash=0, hashIsZero=false", "sub": "初始未计算态，首次调用扫描数组", "row": 1, "col": 0, "tone": "slate", "icon": "clock"},
+    {"id": "h_nz", "label": "hash!=0 (@Stable)", "sub": "非零值缓存，JIT 常量折叠直返", "row": 1, "col": 1, "tone": "green", "icon": "crown"},
+    {"id": "h_zero", "label": "hash=0, hashIsZero=true", "sub": "真零值缓存，跳过线性重算", "row": 1, "col": 2, "tone": "teal", "icon": "server"}
+  ],
+  "transitions": [
+    {"from": "latin1", "to": "utf16", "label": "写入 >0xFF → inflateToUTF16", "tone": "red", "curve": -28},
+    {"from": "utf16", "to": "latin1", "label": "删除置 maybeLatin1 → compress", "tone": "green", "style": "dashed", "curve": -28},
+    {"from": "h_init", "to": "h_nz", "label": "hashCode()!=0 → 写 hash", "tone": "green", "curve": -16},
+    {"from": "h_init", "to": "h_zero", "label": "hashCode()==0 → 写 hashIsZero", "tone": "teal", "curve": 64}
+  ],
+  "guards_title": "不可变性与无屏障缓存不变量（String.java / JDK-8221836 / JDK-8354300）",
+  "guards": [
+    "良性数据竞争前提：对同一 String 实例，hashCode() 最多只写 hash 或 hashIsZero 两个字段之一，且结果由不可变 value[] 幂等决定",
+    "零哈希免重算：空串与 f5a5a608、pollinating sandboxes 等零哈希串首次计算后置 hashIsZero=true，后续 O(1) 返回 0",
+    "StringLatin1.hashCode 与 StringUTF16.hashCode 统一委托 ArraysSupport 向量化计算，保持 31 倍多项式契约不变"
+  ],
+  "note": "来源：OpenJDK 27 String.java / AbstractStringBuilder.java / StringLatin1.java / StringUTF16.java 与 calc/03.py。"
+}

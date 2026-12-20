@@ -1,0 +1,66 @@
+{
+  "type": "log_tape",
+  "title": "高位异或低位再按旧容量单比特实现无重算拆分",
+  "subtitle": "HashMap 扰动哈希、泊松分布树化阈值（8/6/64）与 2 的幂扩容 lo/hi 双链保序拆分",
+  "badge": "桶与扩容",
+  "width": 1180,
+  "panels": [
+    {
+      "label": "(a) 扰动哈希与碰撞堆积：n=64 且单桶达 TREEIFY_THRESHOLD=8 时触发红黑树化（λ=0.5 下概率 6e-8）",
+      "replicas": [
+        {
+          "label": "扰动位映射",
+          "role": "h ^ (h >>> 16)",
+          "icon": "bolt",
+          "tone": "blue",
+          "entries": [
+            {"idx": 1, "term": 16, "cmd": "高 16 位参与", "state": "committed"},
+            {"idx": 2, "term": 16, "cmd": "低 16 位异或", "state": "committed"},
+            {"idx": 3, "term": 64, "cmd": "idx=(n-1)&h", "state": "normal"}
+          ]
+        },
+        {
+          "label": "冲突桶 tab[j]",
+          "role": "节点数 >= 8",
+          "icon": "crash",
+          "tone": "amber",
+          "entries": [
+            {"idx": 1, "term": 24, "cmd": "Node 1..7", "state": "normal"},
+            {"idx": 2, "term": 24, "cmd": "插入第 8 个", "state": "conflict"},
+            {"idx": 3, "term": 56, "cmd": "n>=64→TreeNode", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "若 n < MIN_TREEIFY_CAPACITY(64)，treeifyBin() 优先调用 resize() 扩容打散，而非直接创建 56 B 的 TreeNode"
+    },
+    {
+      "label": "(b) 扩容翻倍（oldCap → 2*oldCap）：仅测单比特 (e.hash & oldCap)，免重算 hashCode 且保序不生环",
+      "replicas": [
+        {
+          "label": "lo 链 tab[j]",
+          "role": "(h & oldCap)==0",
+          "icon": "server",
+          "tone": "green",
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "loHead 尾插", "state": "committed"},
+            {"idx": 2, "term": 0, "cmd": "保持原顺序", "state": "committed"},
+            {"idx": 3, "term": 6, "cmd": "lc<=6 退链表", "state": "committed"}
+          ]
+        },
+        {
+          "label": "hi 链 tab[j+n]",
+          "role": "(h & oldCap)!=0",
+          "icon": "server",
+          "tone": "teal",
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "hiHead 尾插", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "偏移 +oldCap", "state": "committed"},
+            {"idx": 3, "term": 6, "cmd": "hc<=6 退链表", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "树化阈值 8 与退化阈值 6 之间保留 2 节点迟滞带，防止在 7/8 边界频繁删插引发树链震荡"
+    }
+  ],
+  "note": "来源：OpenJDK 27 src/java.base/share/classes/java/util/HashMap.java（lines 182–200, 336–339, 709–806, 2323–2365）与 calc/03.py。"
+}

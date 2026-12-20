@@ -1,0 +1,33 @@
+{
+  "type": "spacetime",
+  "title": "多线程领步长迁移并借ForwardingNode导流读请求",
+  "subtitle": "ConcurrentHashMap 协作扩容：sizeCtl 邮戳计数、stride 分块与无锁读穿透",
+  "badge": "协作扩容",
+  "width": 1220,
+  "lane_height": 90,
+  "nodes": [
+    {"id": "t1", "label": "写线程 T1", "role": "发起扩容", "tone": "blue", "icon": "crown"},
+    {"id": "t2", "label": "写线程 T2", "role": "协助迁移", "tone": "teal", "icon": "bolt"},
+    {"id": "old", "label": "旧表 table[n]", "role": "从高向低分块", "tone": "amber", "icon": "server"},
+    {"id": "new", "label": "新表 nextTab[2n]", "role": "承载 ln / hn", "tone": "green", "icon": "server"},
+    {"id": "rd", "label": "读线程 R", "role": "无锁 get(k)", "tone": "purple", "icon": "clock"}
+  ],
+  "events": [
+    {"node": "t1", "t": 1.2, "kind": "dot", "label": "CAS sizeCtl = rs+2", "tone": "blue"},
+    {"node": "old", "t": 4.2, "kind": "commit", "label": "旧桶写入 fwd(MOVED=-1)", "tone": "amber"},
+    {"node": "new", "t": 9.8, "kind": "commit", "label": "最后线程切换 table=nextTab", "tone": "green"}
+  ],
+  "messages": [
+    {"from": "t1", "to": "new", "t1": 1.6, "t2": 2.6, "label": "1. 分配 nextTab[2n], transferIndex=n", "tone": "blue"},
+    {"from": "t1", "to": "old", "t1": 2.8, "t2": 3.8, "label": "2. 领 [n-stride, n), synchronized(f) 拆分", "tone": "blue"},
+    {"from": "t1", "to": "new", "t1": 3.9, "t2": 4.7, "label": "3. setTabAt(i, ln) / setTabAt(i+n, hn)", "mono": true, "tone": "green"},
+    {"from": "t2", "to": "old", "t1": 5.0, "t2": 5.9, "label": "4. putVal 遇 MOVED → helpTransfer", "mono": true, "tone": "teal"},
+    {"from": "t2", "to": "new", "t1": 6.1, "t2": 7.4, "label": "5. CAS sizeCtl+1 领下一 stride 搬运", "tone": "teal"},
+    {"from": "rd", "to": "old", "t1": 7.7, "t2": 8.4, "label": "6. get(k) 命中 ForwardingNode", "tone": "purple"},
+    {"from": "old", "to": "new", "t1": 8.5, "t2": 9.3, "label": "7. fwd.find() 无锁跳查 nextTab", "mono": true, "tone": "purple", "dashed": true}
+  ],
+  "callouts": [
+    {"node": "t2", "t": 6.8, "text": "步长 stride=max((n>>>3)/NCPU, 16)；64 核扩容 1048576 桶时 stride=2048，最多 512 线程并发协助。", "side": "bottom", "tone": "green"}
+  ],
+  "note": "来源：OpenJDK 27 ConcurrentHashMap.java（helpTransfer / transfer / ForwardingNode.find）与 calc/03.py。"
+}

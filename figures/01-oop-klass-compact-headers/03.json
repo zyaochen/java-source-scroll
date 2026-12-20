@@ -1,0 +1,40 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "实例元数据与类镜像分居三域以零虚表支撑多态",
+  "subtitle": "Java Heap 中的 oopDesc 与 Class 镜像借由 22 位 narrowKlass 关联 Class Space 中的 InstanceKlass",
+  "badge": "三域拓扑",
+  "width": 1160,
+  "body_height": 470,
+  "nodes": [
+    {"id": "oop1", "label": "oopDesc #1", "tag": "8 B 紧凑头 + 实例字段", "angle": -145, "tone": "blue", "icon": "server"},
+    {"id": "oop2", "label": "oopDesc #2", "tag": "8 B 紧凑头 + 实例字段", "angle": -80, "tone": "blue", "icon": "server"},
+    {"id": "mirror", "label": "java.lang.Class", "tag": "堆上镜像 + static 字段", "angle": -15, "tone": "teal", "icon": "crown"},
+    {"id": "ik", "label": "InstanceKlass", "tag": "Metaspace Class Space", "angle": 75, "tone": "green", "icon": "crown"},
+    {"id": "cld", "label": "ClassLoaderData", "tag": "Non-Class Metaspace", "angle": 150, "tone": "amber", "icon": "server"}
+  ],
+  "groups": [
+    {"label": "Java Heap（GC 托管区，CompressedOops 32 GiB）", "members": ["oop1", "oop2", "mirror"], "tone": "blue"},
+    {"label": "Metaspace（Native 内存，22 位 narrowKlass 编码域）", "members": ["ik", "cld"], "tone": "green"}
+  ],
+  "edges": [
+    {"from": "oop1", "to": "ik", "label": "klass:22 << shift + base", "tone": "blue", "curve": -18},
+    {"from": "oop2", "to": "ik", "label": "共享同一 Klass*", "tone": "blue", "curve": 16},
+    {"from": "ik", "to": "mirror", "label": "_java_mirror (OopHandle)", "tone": "teal", "curve": -18},
+    {"from": "mirror", "to": "ik", "label": "隐藏 injected Klass*", "tone": "teal", "dashed": true, "curve": 18},
+    {"from": "ik", "to": "cld", "label": "_class_loader_data", "tone": "amber", "curve": 12}
+  ],
+  "side_notes": [
+    {
+      "title": "为何二分",
+      "text": "每个堆实例不含 C++ vtable，所有虚分派与 GC 扫描通过 narrowKlass 转发给共享的 InstanceKlass（含 _layout_helper 与 OopMapBlock）。",
+      "tone": "blue"
+    },
+    {
+      "title": "编码边界",
+      "text": "JDK 27 COH 下 narrowKlass 22 位，shift 在 6..10 间按类空间长度自适应（64 B–1 KiB 对齐），覆盖上限 4 GiB、4,194,303 类。",
+      "tone": "green"
+    }
+  ],
+  "note": "来源：JDK 27 klass.hpp、instanceKlass.hpp、compressedKlass.cpp 与 calc/01.py。"
+}

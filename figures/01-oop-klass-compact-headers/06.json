@@ -1,0 +1,30 @@
+{
+  "type": "state_machine",
+  "title": "标记字五态流转在监视器表加持下全程保住类标识",
+  "subtitle": "JDK 27 默认开启 UseObjectMonitorTable=true，锁膨胀仅改低 2 位而不覆写高 22 位 klass",
+  "badge": "状态机",
+  "width": 1200,
+  "row_height": 176,
+  "states": [
+    {"id": "unlocked", "label": "Unlocked (01)", "sub": "klass:22 | hash:31 | age:4 | 0 | 01", "row": 0, "col": 0, "tone": "green", "icon": "server"},
+    {"id": "fastlock", "label": "Fast-Locked (00)", "sub": "线程 LockStack 持锁，klass/hash 原地不动", "row": 0, "col": 1, "tone": "blue", "icon": "bolt"},
+    {"id": "monitor", "label": "Monitor-Table (10)", "sub": "ObjectMonitorTable 映射，低 2 位置 10", "row": 0, "col": 2, "tone": "purple", "icon": "crown"},
+    {"id": "gc_fwd", "label": "GC Forwarded (11)", "sub": "STW/并发疏散，forwardee 指针覆写 mark", "row": 1, "col": 1, "tone": "amber", "icon": "clock"},
+    {"id": "self_fwd", "label": "Self-Fwd (1xx)", "sub": "疏散失败原地保留，self-fwd 置 1 保 klass", "row": 1, "col": 2, "tone": "red", "icon": "crash"}
+  ],
+  "transitions": [
+    {"from": "unlocked", "to": "fastlock", "label": "CAS 01->00 + 入 LockStack", "tone": "blue", "curve": -22},
+    {"from": "fastlock", "to": "unlocked", "label": "无竞争出栈 CAS 00->01", "tone": "green", "curve": -22},
+    {"from": "fastlock", "to": "monitor", "label": "竞争膨胀：先 FastHashCode 再写表", "tone": "purple", "curve": -22},
+    {"from": "monitor", "to": "unlocked", "label": "异步通缩摘表并恢复 01", "tone": "green", "style": "dashed", "curve": -52},
+    {"from": "unlocked", "to": "gc_fwd", "label": "对象拷贝写入 forwardee|11", "tone": "amber", "curve": 24},
+    {"from": "gc_fwd", "to": "self_fwd", "label": "疏散失败保留原头置位 bit 2", "tone": "red", "curve": -18}
+  ],
+  "guards_title": "紧凑头不变量守卫（COH Safety Guards）",
+  "guards": [
+    "守卫 1：+UseCompactObjectHeaders 强制开启 UseObjectMonitorTable=true（arguments.cpp:3462），禁止用 ObjectMonitor* 覆写 markWord",
+    "守卫 2：锁膨胀前调用 FastHashCode 生成非零 31 位哈希（0 重映射为 0xBAD），作为并发监视器表的稳定查找键",
+    "守卫 3：正常对象任意非 GC 状态下，markWord 高 22 位恒为不可变 narrowKlass，GC 与并发线程无需追踪 displaced mark"
+  ],
+  "note": "来源：JDK 27 markWord.hpp、arguments.cpp、synchronizer.cpp 与 objectMonitorTable.hpp。"
+}

@@ -1,0 +1,55 @@
+{
+  "type": "evolution_chain",
+  "title": "从 PermGen 到 Elastic Metaspace 的四次架构解耦",
+  "subtitle": "HotSpot 类元数据存储与字节码容器从 JDK 7 到 JDK 27 的演进主线",
+  "badge": "JDK 7 → 27",
+  "width": 1240,
+  "steps": [
+    {
+      "era": "JDK 7",
+      "title": "PermGen 堆内定长区",
+      "problem": "与 Java 堆共享连续地址，MaxPermSize 难估",
+      "breakthrough": "类元数据与字符串驻留同区管理",
+      "new_pain": "动态代理与热部署频发 PermGen OOM",
+      "tone": "amber"
+    },
+    {
+      "era": "JDK 8 (JEP 122)",
+      "title": "经典 Metaspace",
+      "problem": "PermGen 固定上限与 Full GC 强耦合",
+      "breakthrough": "元数据迁至原生内存，按 CLD 划分空间",
+      "new_pain": "块粒度大(32 KiB)且退还 OS 滞后",
+      "tone": "slate"
+    },
+    {
+      "era": "JDK 16 (JEP 387)",
+      "title": "Elastic Metaspace",
+      "problem": "微加载器碎片高达 95%，卸载后 RSS 不降",
+      "breakthrough": "伙伴树(16 MiB→1 KiB) + 64 KiB 懒提交归还",
+      "new_pain": "旧反射与匿名类仍依赖非标准字节码链路",
+      "tone": "blue"
+    },
+    {
+      "era": "JDK 24–27",
+      "title": "现代容器与 22 位类指针",
+      "problem": "ASM 版本漂移与 12 B 对象头额外开销",
+      "breakthrough": "Class-File API + Hidden Class + 22 位窄指针",
+      "new_pain": "4 GiB 类空间按 shift 6..10 动态对齐",
+      "tone": "green"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "核心不变量",
+      "text": "类卸载以 CLD 失活为前提；仅非强引用 Hidden Class 可绕过加载器独立卸载。",
+      "tone": "green"
+    },
+    {
+      "title": "默认基线 (JDK 27)",
+      "text": "MetaspaceSize=21 MiB，CompressedClassSpaceSize=1 GiB，UseCompactObjectHeaders=true。",
+      "tone": "blue"
+    }
+  ],
+  "note": "来源：JEP 122 / JEP 371 / JEP 387 / JEP 416 / JEP 484 / JEP 519 与 OpenJDK 27 globals.hpp",
+  "cols": 2
+}

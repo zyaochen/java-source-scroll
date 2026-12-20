@@ -1,0 +1,73 @@
+{
+  "type": "matrix_diff",
+  "title": "四种压缩指针模式与宽指针在寻址与带宽上的权衡",
+  "subtitle": "HotSpot 根据堆终址与对齐步长自动切换解码公式，跨过 32 GiB 保护页边界即退化为 64 位宽指针",
+  "badge": "模式对照",
+  "width": 1240,
+  "name_col_width": 196,
+  "name_col_title": "引用模式",
+  "columns": ["触发堆范围（Align=8）", "解码公式与指令代价", "引用宽度与缓存效率", "关键陷阱与适用场景"],
+  "rows": [
+    {
+      "name": "UnscaledNarrowOop",
+      "subtitle": "Mode 0 · 32-bit",
+      "badge": "零移位",
+      "tone": "green",
+      "cells": [
+        "堆终址 <= 4 GiB（含低地址保留区）",
+        "oop = narrow，零移位零加法",
+        "4 B 引用，最高缓存行密度",
+        "小型微服务与容器单实例最优"
+      ]
+    },
+    {
+      "name": "ZeroBasedNarrowOop",
+      "subtitle": "Mode 1 · Zero based",
+      "badge": "主力甜区",
+      "tone": "blue",
+      "cells": [
+        "4 GiB < 堆终址 <= 32 GiB（实测约 31.97 GiB）",
+        "oop = narrow << 3，x86 可融入 LEA 寻址",
+        "4 B 引用，几乎无解码额外周期",
+        "生产大堆首选，-Xmx31G 避开保护页越界"
+      ]
+    },
+    {
+      "name": "DisjointBaseNarrowOop",
+      "subtitle": "Mode 2 · 32G 对齐基址",
+      "badge": "位不重叠",
+      "tone": "teal",
+      "cells": [
+        "堆基址 > 32 GiB 且 32 GiB 对齐",
+        "oop = (narrow << 3) | base，可按位拆解",
+        "4 B 引用，需 1 个专用基址寄存器（如 r12）",
+        "ASLR 映射高位且堆 < 32 GiB 时启用"
+      ]
+    },
+    {
+      "name": "HeapBasedNarrowOop",
+      "subtitle": "Mode 3 · 任意基址",
+      "badge": "通用兜底",
+      "tone": "amber",
+      "cells": [
+        "堆基址非 32 GiB 对齐或开 AOTCompatibleOopCompression",
+        "oop = base + (narrow << 3)，编码需减 base",
+        "4 B 引用，高频解引用多 1 条加法/减法",
+        "AOT Cache 跨进程地址兼容场景"
+      ]
+    },
+    {
+      "name": "Uncompressed 64-bit",
+      "subtitle": "-UseCompressedOops",
+      "badge": "32G 断崖",
+      "tone": "red",
+      "cells": [
+        "-Xmx32G 及以上（Align=8 时自动关闭）",
+        "直接 64 位原生指针，无编解码指令",
+        "8 B 引用，指针占翻倍；4-ref 节点 +50%",
+        "32–47 GiB 有效容量倒退；需直跳 >= 48 GiB"
+      ]
+    }
+  ],
+  "note": "来源：JDK 27 compressedOops.hpp、compressedOops.cpp、arguments.cpp 与 calc/01.py。"
+}

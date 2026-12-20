@@ -1,0 +1,31 @@
+{
+  "type": "spacetime",
+  "title": "原型头发布与哈希懒写同监视器膨胀的三阶段时序",
+  "subtitle": "从 TLAB 单次 release_set_mark 发布，到懒计算 31 位哈希，再到竞争时写入 ObjectMonitorTable",
+  "badge": "时序漫话",
+  "width": 1200,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "t1", "label": "Thread A", "role": "分配与持锁线程", "tone": "blue", "icon": "bolt"},
+    {"id": "hdr", "label": "oopDesc._mark", "role": "8 B 紧凑对象头", "tone": "green", "icon": "server"},
+    {"id": "t2", "label": "Thread B", "role": "竞争线程", "tone": "amber", "icon": "server"},
+    {"id": "omt", "label": "ObjectMonitorTable", "role": "负载因子 0.125 并发表", "tone": "purple", "icon": "crown"}
+  ],
+  "events": [
+    {"node": "hdr", "t": 1.6, "kind": "commit", "label": "klass:22 | 0 | 01", "tone": "green"},
+    {"node": "hdr", "t": 4.2, "kind": "commit", "label": "klass:22 | h31 | 01", "tone": "blue"},
+    {"node": "hdr", "t": 8.6, "kind": "commit", "label": "klass:22 | h31 | 10", "tone": "purple"}
+  ],
+  "messages": [
+    {"from": "t1", "to": "hdr", "t1": 0.6, "t2": 1.5, "label": "release_set_mark(_prototype_header)", "mono": true, "tone": "green"},
+    {"from": "t1", "to": "hdr", "t1": 2.4, "t2": 3.8, "label": "FastHashCode: XorShift -> CAS 写 h31", "mono": true, "tone": "blue"},
+    {"from": "t1", "to": "hdr", "t1": 4.8, "t2": 5.6, "label": "fast_lock: CAS 01->00 + 入 LockStack", "mono": true, "tone": "blue"},
+    {"from": "t2", "to": "hdr", "t1": 6.0, "t2": 6.7, "label": "尝试加锁失败（观测 00）", "tone": "amber", "dashed": true},
+    {"from": "t2", "to": "omt", "t1": 7.0, "t2": 7.9, "label": "get_or_insert_monitor(obj, h31)", "mono": true, "tone": "purple"},
+    {"from": "t2", "to": "hdr", "t1": 8.0, "t2": 8.5, "label": "CAS 00->10（保留 klass 与 h31）", "mono": true, "tone": "purple"}
+  ],
+  "callouts": [
+    {"node": "omt", "t": 8.5, "text": "旧版膨胀用 ObjectMonitor* 覆写 markWord；JDK 27 改由外部并发表映射，彻底消除读 klass 时的 displaced mark 解引用。", "side": "bottom", "tone": "purple"}
+  ],
+  "note": "来源：JDK 27 memAllocator.cpp:375-387、synchronizer.cpp:642-737 与 2066-2120、objectMonitorTable.hpp。"
+}

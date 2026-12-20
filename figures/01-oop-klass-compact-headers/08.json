@@ -1,0 +1,25 @@
+{
+  "type": "decision_tree",
+  "title": "按堆规模与类总数选定对象头与对齐参数的决策树",
+  "subtitle": "守住 31 GiB CompressedOops 甜区、优先采用 JDK 27 默认 8 B 紧凑头并避开 32–47 GiB 倒退区",
+  "badge": "选型决策",
+  "width": 1240,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "活跃已加载类总数是否可能超过 400 万（逼近 2^22 - 1）？"},
+    {"id": "o_no_coh", "kind": "recommend", "label": "显式回退 -XX:-UseCompactObjectHeaders", "detail": "恢复 32 位 narrowKlass（12 B 头），解除 419 万类上限", "tone": "amber"},
+    {"id": "q2", "kind": "question", "label": "启用 JDK 27 默认 8 B COH 后，-Xmx31G 能否满足 75% 活数据水位？"},
+    {"id": "o_31g", "kind": "recommend", "label": "黄金配置：-Xmx31G + 默认 COH + Align=8", "detail": "Zero-Based 压缩指针 + 8 B 头，小对象负载省 15%–25% 堆", "tone": "green"},
+    {"id": "q3", "kind": "question", "label": "单机大堆需求是否真正达到 48 GiB 及以上？"},
+    {"id": "o_48g", "kind": "recommend", "label": "直接跃迁 -Xmx48G+（或评估水平分片）", "detail": "放弃 CompressedOops 但保持默认 +COH 与 Align=8，优先分代 ZGC/G1", "tone": "blue"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：配置 -Xmx32G..47G 或盲目开 Align=16", "detail": "32–47 GiB 丢 COOP 致有效容量倒退；Align=16 令 HashMap$Node 涨回 32 B (+33%)", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "o_no_coh", "label": "是（超大规模动态类）", "tone": "amber"},
+    {"from": "q1", "to": "q2", "label": "否（常规 < 400 万类）", "tone": "green"},
+    {"from": "q2", "to": "o_31g", "label": "是（首选甜区）", "tone": "green"},
+    {"from": "q2", "to": "q3", "label": "否（单实例需更大堆）", "tone": "blue"},
+    {"from": "q3", "to": "o_48g", "label": "是（>= 48 GiB）", "tone": "blue"},
+    {"from": "q3", "to": "warn", "label": "否（32–47 GiB 陷阱）", "tone": "red"}
+  ],
+  "note": "来源：JDK 27 arguments.cpp、compressedKlass.cpp、Atlassian/Elastic 生产指南与 calc/01.py。"
+}

@@ -1,0 +1,71 @@
+{
+  "type": "log_tape",
+  "title": "字段降序重排与八字节对齐决定紧凑头的真实省幅",
+  "subtitle": "FieldLayoutBuilder 降序填充空洞，但 8 B 对齐使节省呈 0 B 或 8 B 阶跃而非均匀 4 B",
+  "badge": "布局剖面",
+  "width": 1240,
+  "panels": [
+    {
+      "label": "(a) HashMap$Node（int hash + 3 ref）：紧凑头直接消除 8 B 阶跃（32 B → 24 B，省 25.0%）",
+      "replicas": [
+        {
+          "label": "12 B 传统头",
+          "role": "总计 32 B（4 B 尾填充）",
+          "icon": "server",
+          "tone": "amber",
+          "entries": [
+            {"idx": 0, "term": "0..11 B", "cmd": "Header 12 B", "state": "normal"},
+            {"idx": 12, "term": "12..15 B", "cmd": "hash(4B) 填 gap", "state": "committed"},
+            {"idx": 16, "term": "16..27 B", "cmd": "key/val/next (12B)", "state": "normal"},
+            {"idx": 28, "term": "28..31 B", "cmd": "tail pad 4 B", "state": "conflict"}
+          ]
+        },
+        {
+          "label": "8 B 紧凑头",
+          "role": "总计 24 B（0 B 填充）",
+          "icon": "crown",
+          "tone": "green",
+          "entries": [
+            {"idx": 0, "term": "0..7 B", "cmd": "COH 8 B", "state": "committed"},
+            {"idx": 8, "term": "8..11 B", "cmd": "hash (4 B)", "state": "committed"},
+            {"idx": 12, "term": "12..23 B", "cmd": "key/val/next (12B)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "同理 java.lang.Long 从 24 B 降至 16 B（-33.3%），byte[12] 从 32 B 降至 24 B（-25.0%）"
+    },
+    {
+      "label": "(b) MixedSample（byte a, long b, int c, ref d）：两种头均落在 32 B，但填充位置转移",
+      "replicas": [
+        {
+          "label": "12 B 传统头",
+          "role": "32 B（payload 17 B，pad 3 B）",
+          "icon": "server",
+          "tone": "amber",
+          "entries": [
+            {"idx": 0, "term": "0..11 B", "cmd": "Header 12 B", "state": "normal"},
+            {"idx": 12, "term": "12..15 B", "cmd": "c:int 填 gap", "state": "committed"},
+            {"idx": 16, "term": "16..23 B", "cmd": "b:long (8 B)", "state": "normal"},
+            {"idx": 24, "term": "24..27 B", "cmd": "a:byte + pad 3B", "state": "conflict"},
+            {"idx": 28, "term": "28..31 B", "cmd": "d:ref (4 B)", "state": "normal"}
+          ]
+        },
+        {
+          "label": "8 B 紧凑头",
+          "role": "32 B（payload 17 B，pad 7 B）",
+          "icon": "crown",
+          "tone": "blue",
+          "entries": [
+            {"idx": 0, "term": "0..7 B", "cmd": "COH 8 B", "state": "committed"},
+            {"idx": 8, "term": "8..15 B", "cmd": "b:long (8 B)", "state": "committed"},
+            {"idx": 16, "term": "16..23 B", "cmd": "c:int + a:byte + 3B", "state": "normal"},
+            {"idx": 24, "term": "24..27 B", "cmd": "d:ref (4 B)", "state": "normal"},
+            {"idx": 28, "term": "28..31 B", "cmd": "tail pad 4 B", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "java.lang.Integer（16 B）与 String 本体（24 B）在 COH 下同样为 0 B 净变化；省内存发生在对齐跨阶梯的对象上"
+    }
+  ],
+  "note": "来源：JDK 27 fieldLayoutBuilder.cpp、arrayOop.hpp 与 calc/01.py 逐字段复算。"
+}

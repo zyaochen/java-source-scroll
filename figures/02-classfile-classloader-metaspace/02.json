@@ -1,0 +1,117 @@
+{
+  "type": "log_tape",
+  "title": "Class 文件流按固定段序进入常量池与验证器",
+  "subtitle": "classFileParser.cpp 顺序解码字节流，verifier.cpp 对主版本 >= 50 执行线性栈图检查",
+  "badge": "JVMS Ch.4",
+  "width": 1220,
+  "panels": [
+    {
+      "label": "ClassFile 二进制段序（无分隔符紧凑编码）",
+      "replicas": [
+        {
+          "label": "ClassFileStream",
+          "role": "parse_stream()",
+          "tone": "blue",
+          "commit_idx": 5,
+          "entries": [
+            {
+              "idx": 1,
+              "term": "4 B",
+              "cmd": "0xCAFEBABE",
+              "state": "committed"
+            },
+            {
+              "idx": 2,
+              "term": "4 B",
+              "cmd": "minor / 71",
+              "state": "committed"
+            },
+            {
+              "idx": 3,
+              "term": "var",
+              "cmd": "constant_pool",
+              "state": "committed"
+            },
+            {
+              "idx": 4,
+              "term": "6 B+",
+              "cmd": "flags+this+super",
+              "state": "committed"
+            },
+            {
+              "idx": 5,
+              "term": "var",
+              "cmd": "fields+methods",
+              "state": "committed"
+            },
+            {
+              "idx": 6,
+              "term": "var",
+              "cmd": "attributes",
+              "state": "normal"
+            }
+          ]
+        }
+      ],
+      "callout": "JDK 27 major_version = 71；常量池槽位从 1 计数，Long/Double 占 2 槽"
+    },
+    {
+      "label": "字节码验证双轨分流（verifier.cpp）",
+      "replicas": [
+        {
+          "label": "major < 50",
+          "role": "Inference",
+          "tone": "amber",
+          "entries": [
+            {
+              "idx": 1,
+              "term": "旧轨",
+              "cmd": "无 StackMap",
+              "state": "conflict"
+            },
+            {
+              "idx": 2,
+              "term": "遍历",
+              "cmd": "控制流不动点",
+              "state": "conflict"
+            },
+            {
+              "idx": 3,
+              "term": "代价",
+              "cmd": "高 CPU 迭代",
+              "state": "conflict"
+            }
+          ]
+        },
+        {
+          "label": "major >= 51",
+          "role": "Split Verify",
+          "tone": "green",
+          "commit_idx": 3,
+          "entries": [
+            {
+              "idx": 1,
+              "term": "编译期",
+              "cmd": "javac 写栈图",
+              "state": "committed"
+            },
+            {
+              "idx": 2,
+              "term": "加载期",
+              "cmd": "单趟线性扫描",
+              "state": "committed"
+            },
+            {
+              "idx": 3,
+              "term": "硬约束",
+              "cmd": "禁回退旧验证",
+              "state": "committed"
+            }
+          ]
+        }
+      ],
+      "callout": "版本 50 允许 failover 回退旧推断验证器；版本 >= 51 (NOFAILOVER_MAJOR_VERSION) 严禁回退"
+    }
+  ],
+  "note": "来源：OpenJDK 27 classFileParser.cpp / verifier.cpp / verifier.hpp"
+}

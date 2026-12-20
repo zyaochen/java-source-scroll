@@ -1,0 +1,129 @@
+{
+  "type": "log_tape",
+  "title": "伙伴树按 16 MiB 至 1 KiB 拆分并按 64 KiB 懒提交",
+  "subtitle": "Elastic Metaspace (JEP 387) 在 JDK 27 中的 15 级块分裂、Arena 分配与 purge 退还",
+  "badge": "JEP 387",
+  "width": 1240,
+  "panels": [
+    {
+      "label": "15 级伙伴分裂（chunklevel.hpp：level 0 = 16 MiB → level 14 = 1 KiB）",
+      "replicas": [
+        {
+          "label": "RootChunkArea",
+          "role": "16 MiB 根块",
+          "tone": "blue",
+          "commit_idx": 4,
+          "entries": [
+            {
+              "idx": 0,
+              "term": "lv00",
+              "cmd": "16 MiB 根",
+              "state": "committed"
+            },
+            {
+              "idx": 1,
+              "term": "lv02",
+              "cmd": "4 MiB Boot",
+              "state": "committed"
+            },
+            {
+              "idx": 2,
+              "term": "lv08",
+              "cmd": "64 KiB 粒度",
+              "state": "committed"
+            },
+            {
+              "idx": 3,
+              "term": "lv12",
+              "cmd": "4 KiB Std",
+              "state": "committed"
+            },
+            {
+              "idx": 4,
+              "term": "lv13",
+              "cmd": "2 KiB Cls",
+              "state": "normal"
+            },
+            {
+              "idx": 5,
+              "term": "lv14",
+              "cmd": "1 KiB Hid",
+              "state": "normal"
+            }
+          ]
+        }
+      ],
+      "callout": "10,000 个微型加载器：旧版 32+4 KiB 占 351.56 MiB（浪费 95.0%）；Hidden Class 降至 29.30 MiB"
+    },
+    {
+      "label": "64 KiB Commit Granule 懒提交与 ChunkManager::purge() 退还 OS",
+      "replicas": [
+        {
+          "label": "CLD 存活期",
+          "role": "按需 commit",
+          "tone": "teal",
+          "commit_idx": 2,
+          "entries": [
+            {
+              "idx": 1,
+              "term": "64 KiB",
+              "cmd": "已用+已提交",
+              "state": "committed"
+            },
+            {
+              "idx": 2,
+              "term": "64 KiB",
+              "cmd": "已用+已提交",
+              "state": "committed"
+            },
+            {
+              "idx": 3,
+              "term": "64 KiB",
+              "cmd": "保留未提交",
+              "state": "ghost"
+            },
+            {
+              "idx": 4,
+              "term": "64 KiB",
+              "cmd": "保留未提交",
+              "state": "ghost"
+            }
+          ]
+        },
+        {
+          "label": "CLD 卸载后",
+          "role": "合并+uncommit",
+          "tone": "green",
+          "entries": [
+            {
+              "idx": 1,
+              "term": "空闲",
+              "cmd": "伙伴合并",
+              "state": "normal"
+            },
+            {
+              "idx": 2,
+              "term": "空闲",
+              "cmd": "purge 退页",
+              "state": "ghost"
+            },
+            {
+              "idx": 3,
+              "term": "空闲",
+              "cmd": "零 RSS",
+              "state": "ghost"
+            },
+            {
+              "idx": 4,
+              "term": "空闲",
+              "cmd": "零 RSS",
+              "state": "ghost"
+            }
+          ]
+        }
+      ],
+      "callout": "空闲块合并至 >= 64 KiB 粒度即由 madvise/uncommit 归还物理页给 OS"
+    }
+  ],
+  "note": "来源：OpenJDK 27 chunklevel.hpp / metaspaceSettings.hpp / chunkManager.cpp 与 calc/02.py"
+}

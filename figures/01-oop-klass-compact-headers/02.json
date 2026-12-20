@@ -1,0 +1,71 @@
+{
+  "type": "log_tape",
+  "title": "紧凑头将二十二位类标识嵌进标记字消除类指针缝隙",
+  "subtitle": "64 位 HotSpot 在传统 12 B 压缩头与 JDK 27 默认 8 B 紧凑头下的逐位与逐字节对比",
+  "badge": "位图剖面",
+  "width": 1280,
+  "panels": [
+    {
+      "label": "(a) 64 位 markWord 位域对比（MSB bit 63 → LSB bit 0，来源 markWord.hpp）",
+      "replicas": [
+        {
+          "label": "非紧凑头",
+          "role": "-UseCompactObjectHeaders",
+          "icon": "server",
+          "tone": "amber",
+          "entries": [
+            {"idx": 1, "term": "63..42", "cmd": "unused:22", "state": "ghost"},
+            {"idx": 2, "term": "41..11", "cmd": "hash:31", "state": "normal"},
+            {"idx": 3, "term": "10..7", "cmd": "valhalla:4", "state": "normal"},
+            {"idx": 4, "term": "6..3", "cmd": "age:4", "state": "normal"},
+            {"idx": 5, "term": "2", "cmd": "self-fwd:1", "state": "normal"},
+            {"idx": 6, "term": "1..0", "cmd": "lock:2", "state": "committed"}
+          ]
+        },
+        {
+          "label": "JDK 27 紧凑头",
+          "role": "+UseCompactObjectHeaders",
+          "icon": "crown",
+          "tone": "blue",
+          "entries": [
+            {"idx": 1, "term": "63..42", "cmd": "klass:22", "state": "committed"},
+            {"idx": 2, "term": "41..11", "cmd": "hash:31", "state": "committed"},
+            {"idx": 3, "term": "10..7", "cmd": "valhalla:4", "state": "normal"},
+            {"idx": 4, "term": "6..3", "cmd": "age:4", "state": "normal"},
+            {"idx": 5, "term": "2", "cmd": "self-fwd:1", "state": "normal"},
+            {"idx": 6, "term": "1..0", "cmd": "lock:2", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "klass_shift = 42，22 位 narrowKlass 零损耗填满原 unused:22，同时保留 31 位哈希与 4 位 Valhalla 预留位"
+    },
+    {
+      "label": "(b) 实例对象起始 16 字节内存布局对比（来源 objLayout.cpp / oop.hpp）",
+      "replicas": [
+        {
+          "label": "12 B 传统头",
+          "role": "base_offset = 12 B",
+          "icon": "server",
+          "tone": "amber",
+          "entries": [
+            {"idx": 0, "term": "0..7 B", "cmd": "_mark 8B", "state": "normal"},
+            {"idx": 8, "term": "8..11 B", "cmd": "klass 4B", "state": "normal"},
+            {"idx": 12, "term": "12..15 B", "cmd": "gap/字段", "state": "conflict"}
+          ]
+        },
+        {
+          "label": "8 B 紧凑头",
+          "role": "base_offset = 8 B",
+          "icon": "crown",
+          "tone": "green",
+          "entries": [
+            {"idx": 0, "term": "0..7 B", "cmd": "COH 8B", "state": "committed"},
+            {"idx": 8, "term": "8..15 B", "cmd": "首字段起排", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "紧凑头下 has_klass_gap() 为 false，首个 long/double 可直接落于偏移 8 B，空 java.lang.Object 从 16 B 缩至 8 B"
+    }
+  ],
+  "note": "来源：JDK 27 src/hotspot/share/oops/markWord.hpp、oop.hpp、objLayout.cpp 与 calc/01.py。"
+}
