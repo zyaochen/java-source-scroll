@@ -234,6 +234,7 @@ try (var rs = new jdk.jfr.consumer.RecordingStream()) {
             ev.getStackTrace().getFrames().getFirst().getMethod().getName()));
     rs.setMaxAge(java.time.Duration.ofMinutes(10));
     rs.startAsync();
+    rs.awaitTermination();
 }
 ```
 
@@ -378,7 +379,7 @@ $$
 - [ ] **核验 `jdk.CPUTimeSample` 速率模式与丢样率**：Linux 开启实验态 CPU-Time Profiling 时统一用速率限流（如 `jdk.CPUTimeSample#throttle=500/s`），避免在 ≥64 核主机用固定短周期（10 ms 在 256 核产生 25,600 信号/s）；执行 `jfr print --events jdk.CPUTimeSamplesLost recording.jfr`，丢样占比超 2% 时调低采样速率。
 - [ ] **核验 `SIGPROF` 冲突与实验态热切护栏**：开启 `jdk.CPUTimeSample` 前检查 `-Xlog:jfr=warning` 是否存在 `Conflicting SIGPROF handler found`；同进程不混开 `jdk.CPUTimeSample` 与 `async-profiler` `itimer` 模式；未合入 PR `#33651` 的 JDK 25/27 节点锁定单一速率，不在线上反复热启停或改周期。
 - [ ] **核验 JEP 520 方法插桩过滤器与 `threshold` 护栏**：先用 `jdk.MethodTiming` 摸清目标方法 QPS 与极值；对 >1,000 QPS 方法启用 `jdk.MethodTrace` 时强制配置 `threshold`（如 5 ms 或 20 ms），保证尾部写入低于 5 MiB/min；不对 `java.lang.Object::<init>` 等高频基础构造器开无阈值追踪。
-- [ ] **核验 JDK 27 JEP 536 进程内敏感数据脱敏**：执行 `jfr print --events jdk.InitialEnvironmentVariable,jdk.InitialSystemProperty,jdk.JVMInformation recording.jfr`，确认默认 `*password*`/`*secret*`/`*token*` 脱敏生效；对自定义密钥前缀（如 `*apikey*`、`*dsn*`）追加 `-XX:FlightRecorderOptions=redact-key=*apikey*;*dsn*,redact-argument=-Ddb.pass=*`。
+- [ ] **核验 JDK 27 JEP 536 进程内敏感数据脱敏**：执行 `jfr print --events jdk.InitialEnvironmentVariable,jdk.InitialSystemProperty,jdk.JVMInformation recording.jfr`，确认默认 `*password*`/`*secret*`/`*token*` 脱敏生效；对自定义密钥前缀（如 `*apikey*`、`*dsn*`）需以 `+` 前缀追加而非覆盖默认规则：`-XX:FlightRecorderOptions=redact-key=+*apikey*;*dsn*,redact-argument=+-Ddb.pass=*`（不加 `+` 会整表替换掉默认 `*password*`/`*secret*`/`*token*` 脱敏清单）。
 - [ ] **核验崩溃应急转储与流式消费者隔离**：关键服务配齐 `dumponexit=true` 与 `dumppath=/var/log/app/jfr-crash` 保留崩溃前最后 10 MiB 飞行记录；使用 `RecordingStream` 做进程内实时订阅时保证 `onEvent` 回调耗时 <1 ms 且无阻塞网络 I/O，并显式设置 `setMaxAge` 与 `setMaxSize` 守住磁盘配额。
 
 ---

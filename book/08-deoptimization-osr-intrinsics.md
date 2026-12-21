@@ -10,7 +10,7 @@
 
 - **结论 1（推测优化靠逆优化托底，单帧展开可放大 9 倍栈空间）**：HotSpot 用 `Dependencies` 记录 7 类类层次假设，用 `Uncommon Trap` 剪除零频冷分支。假设违背时，`fetch_unroll_info_helper()` 沿 `ScopeDesc` 链把 1 个优化帧拆回多条解释帧，并经 `realloc_objects()` 在堆上重物质化标量替换对象（含 Vector API 拆箱向量）。4 层内联、3 个标量对象的算例中，1 个 64 B C2 帧展开为 576 B 解释栈（9.0 倍），JDK 27 紧凑对象头下重分配 96 B 堆内存（比 12 B 旧头省 8 B）。
 - **结论 2（四道门槛拦截无限重编，撞破 200/400 上限即永久停编）**：OpenJDK 27 默认 `PerBytecodeTrapLimit=4`、`PerMethodTrapLimit=100`、`PerBytecodeRecompilationCutoff=200` 与 `PerMethodRecompilationCutoff=400`。C2 在 25 次单字节码重编或 201 次方法重编处提前降格为 `Action_none`；若计数突破 200/400，方法永久失去 C2 编译资格。Comcast Trino 集群曾因此出现同查询 CPU 从 2.39 h 增至 3.73 d（89.52 h，37.46 倍），双阈值调至 10,000 后回落至 4m 51s 与 3.22 h CPU（降 96.40%）。
-- **结论 3（CHA 失效与共享段关闭已走 Handshake，过度逆优化仍拖垮全进程）**：OpenJDK 27 的 `DeoptimizationScope` 借代际号与 `DeoptimizeMarkedHandshakeClosure` 异步补丁活栈返回地址，取代全局 STW。但高频操作若无差别逆优化无关线程，代价依然高昂：Apache Lucene 在 JDK 21 下频繁关闭共享 `Arena` 时，DaCapo `lusearch` 从 1,584 ms 升至 2,446 ms（慢 54.42%），千核 Solr 集群查询慢 3 倍，直至 `JDK-8335480` 收窄逆优化范围。
+- **结论 3（CHA 失效与共享段关闭已走 Handshake，过度逆优化仍拖垮全进程）**：OpenJDK 27 的 `DeoptimizationScope` 借代际号与 `DeoptimizeMarkedHandshakeClosure` 异步补丁活栈返回地址，取代全局 STW。但高频操作若无差别逆优化无关线程，代价依然高昂：Apache Lucene 在 JDK 21 下频繁关闭共享 `Arena` 时，DaCapo `lusearch` 从 1,584 ms 升至 2,446 ms（慢 54.42%），单 JVM 承载约 1,000 个 Solr Core（索引）的 NRT 集群查询慢约 3 倍，最终需结合 `JDK-8335480` 收窄逆优化范围与 Lucene 侧改用 `Arena.ofConfined()` 及共享段复用协同缓解。
 - **结论 4（OSR 靠回边阈值与 C-heap 缓冲接管长循环，受限边界明确）**：分层模式下 `LoopPredicate` 以 `Tier3BackEdgeThreshold=60,000` 与 `Tier4BackEdgeThreshold=40,000` 触发 OSR。`OSR_migration_begin()` 按 `(max_locals + active_monitors * 2) * 8` 字节分配中转缓冲（16 局部槽加 2 活锁需 160 B）。因入口要求操作数栈为空、迁入锁被标为非平衡锁，且栈底 OSR 帧曾与虚拟线程 `freeze`/`thaw` 冲突崩溃（`JDK-8325469`），核心热循环仍优先触发常规入口编译。
 - **结论 5（438 项 Intrinsic 与动态别名 SuperWord 构成现代 SIMD 引擎）**：OpenJDK 27 在 `vmIntrinsics.hpp` 注册 438 项内建原语，由 `LibraryCallKit::try_to_inline()` 替换为定制 IR 或汇编桩。计数循环经 `SuperWord::SLP_extract()` 与 `VTransform` 打包为 16/32/64 B 向量指令，将 100 万 `float` 主循环压至 250,000 / 125,000 / 62,500 次迭代。JDK 26/27 引入两阶段动态别名检查并演进 JEP 537，但 `JDK-8369902` 提醒团队向量化正确性需经灰度对拍验证。
 
@@ -357,13 +357,13 @@ bool SuperWord::SLP_extract() {
 
 ### 5.2 【公开事故】Apache Lucene / Solr 与 DaCapo `lusearch`：共享 `Arena.close()` 引发跨线程逆优化风暴（2024）
 
-2024 年 3–7 月，Aleksey Shipilëv 在 DaCapo 23.11 基准 `lusearch`（基于 Apache Lucene）上报告了一起跨 JDK 版本退化（`dacapobench#264`）：在 AWS Graviton 3 节点上，JDK 17 耗时 1,584 ms，升级 JDK 21 后增至 2,446 ms（增耗 +862 ms、慢 54.42%），JDK 22+0 仍达 2,455 ms，直至 JDK 22+1 恢复至 1,527 ms（快 37.57%）[[26]](https://github.com/dacapobench/dacapobench/issues/264)。
+2024 年 3–7 月，Aleksey Shipilëv 在 DaCapo 23.11 基准 `lusearch`（基于 Apache Lucene）上报告了一起跨 JDK 版本退化（`dacapobench#264`）：在 AWS Graviton 3 节点上，JDK 17 耗时 1,584 ms，升级 JDK 21 后增至 2,446 ms（增耗 +862 ms、慢 54.42%），JDK 22+0 仍达 2,455 ms；JDK 22+1 虽回落至 1,527 ms（较 JDK 21 快 37.57%），但这并非 JVM 修复，而是因 JDK 22+1 变更版本号使 DaCapo 23.11 内置的 Lucene 9.7.0 回退到旧版 `ByteBufferIndexInput`，换用启用 JDK 22 `MemorySegment` 支持的 Lucene 9.10 后该退化在 JDK 22 上照常复现[[26]](https://github.com/dacapobench/dacapobench/issues/264)。
 
 Apache Lucene 维护者 Chris Hegarty 与 Uwe Schindler 在 `apache/lucene#13325` 中跟进调查，并在 Apache Solr 真实集群复现了同类影响：单 JVM 承载约 1,000 个近实时（NRT）Solr Core、每秒持续软提交重开 `IndexReader` 时，线上查询速度慢至约 3 倍[[25]](https://github.com/apache/lucene/issues/13325)。
 
 根因源于 FFM 共享内存段（`Arena.ofShared()`）关闭协议与逆优化的耦合：为保证多线程无锁读取 mmap 索引时遇到另一线程调用 `Arena.close()` 不致 `SIGSEGV`，HotSpot 在关闭共享 `Arena` 时向全进程所有 Java 线程发起 Thread-Local Handshake；早期实现受 `JDK-8290892` 限制，Handshake 回调无法在不拆开优化帧的前提下判定线程是否正在访问目标段，于是对所有并发线程的栈顶帧执行一次逆优化展开——即便这些线程读取的是完全无关的索引文件。每秒数百次关闭校验和 `IndexInput` 或 NRT 段时，查询线程刚回到编译态便被频繁弹出解释帧。
 
-最终上下游协同化解：OpenJDK 在 `JDK-8335480`（PR `#20158`，Jorn Vernee，2024）中将逆优化严格收窄到「正处于含作用域访问的编译帧内部」的线程，使无关线程开销归零[[27]](https://github.com/openjdk/jdk/pull/20158)；Lucene 侧则对单线程一次性读取（如校验和 `READ_ONCE`）改用零 Handshake 成本的 `Arena.ofConfined()`，并按段文件分组复用共享 `Arena` 以降低 `close()` 频次。
+最终上下游协同化解：OpenJDK 在 `JDK-8335480`（PR `#20158`，Jorn Vernee，2024）中将逆优化收窄到「未位于 `@Scoped` 方法内但处于含作用域访问的编译帧内部」的线程，消除无关线程的冗余逆优化展开（但关闭共享 `Arena` 本身的全线程 Handshake 同步开销仍在，作者实测即便完全关闭逆优化仍无法单独化解高并发关闭瓶颈）[[27]](https://github.com/openjdk/jdk/pull/20158)；Lucene 侧则对单线程一次性读取（如校验和 `READ_ONCE`）改用零 Handshake 成本的 `Arena.ofConfined()`，并按段文件分组复用共享 `Arena` 以降低 `close()` 频次。
 
 ### 5.3 【公开事故】OpenJDK HotSpot C2 SuperWord（`JDK-8369902`）：动态别名指针化简误滤 `NaN` 致静默错算（2025）
 

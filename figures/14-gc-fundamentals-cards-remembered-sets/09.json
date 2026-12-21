@@ -26,7 +26,7 @@
   "side_notes": [
     {
       "title": "两轮 GC + 单点阻塞",
-      "text": "每个可终结对象不仅多活一轮 GC，还共享唯一低优 FinalizerThread（优先级 MAX_PRIORITY-2）。任意一个 finalize() 阻塞网络或锁，全进程所有 Finalizer 节点（如 FileInputStream、PgConnection）同步积压直至堆 OOM。",
+      "text": "每个可终结对象不仅多活一轮 GC，还共享全局唯一 FinalizerThread（优先级 MAX_PRIORITY-2 = 8）。任意一个 finalize() 阻塞网络或锁，全进程所有 Finalizer 节点（如 FileInputStream、PgConnection）同步积压直至堆 OOM。",
       "tone": "red"
     }
   ],

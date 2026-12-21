@@ -11,7 +11,7 @@
 - **结论 1（Class 验证已收敛为单趟线性扫描）**：HotSpot 对主版本大于等于 50 的类走 Split Verification，借 `StackMapTable` 线性校核栈帧；主版本大于等于 51（JDK 27 为 71）按 `NOFAILOVER_MAJOR_VERSION` 禁回退旧推断验证器 [[1]](https://docs.oracle.com/javase/specs/jvms/se27/html/jvms-4.html) [[4]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/classfile/verifier.cpp)。
 - **结论 2（并行类加载依赖整条继承链注册）**：`ClassLoader.loadClass` 靠 `parallelLockMap` 按类名分片加锁；但 `ParallelLoaders.register` 要求直接父类已注册，中间父类漏调 `registerAsParallelCapable()` 会令子类退化为锁 `this` 引发死锁 [[5]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/java.base/share/classes/java/lang/ClassLoader.java) [[23]](https://github.com/spring-projects/spring-boot/issues/41665)。
 - **结论 3（Elastic Metaspace 将微加载器碎片从 95.00% 压至 40.04%）**：JEP 387 以 15 级伙伴树管理 16 MiB 至 1 KiB 块，按 64 KiB 颗粒懒提交与 `uncommit` 归还 OS；10,000 个单小类微加载器总占用由经典 351.56 MiB 降至 58.59 MiB，改用 Hidden Class 压至 29.30 MiB [[11]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/memory/metaspace/chunklevel.hpp) [[19]](https://openjdk.org/jeps/387)。
-- **结论 4（JDK 27 紧凑对象头重塑 4 GiB 压缩类空间对齐边界）**：默认 `UseCompactObjectHeaders=true`（JEP 519）将 `narrowKlass` 缩至 22 位并动态选移位 6–10；默认 1 GiB 选 `shift=9`（512 B 对齐，600 B 类占 1024 B 槽，上限 1,048,575 类），4 GiB 硬帽下 `shift=10` 恰好容 4,194,303 类（$`2^{22} - 1`$） [[14]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/oops/compressedKlass.cpp) [[22]](https://openjdk.org/jeps/519)。
+- **结论 4（JDK 27 紧凑对象头重塑 4 GiB 压缩类空间对齐边界）**：JDK 27 通过 JEP 534（延续 JDK 25 JEP 519）将 `UseCompactObjectHeaders` 默认设为 `true`，把 `narrowKlass` 缩至 22 位并动态选移位 6–10；默认 1 GiB 选 `shift=9`（512 B 对齐，600 B 类占 1024 B 槽，上限 1,048,575 类），4 GiB 硬帽下 `shift=10` 恰好容 4,194,303 类（$`2^{22} - 1`$） [[14]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/oops/compressedKlass.cpp) [[22]](https://openjdk.org/jeps/519)。
 - **结论 5（常规类按 CLD 整体卸载，仅非强引用 Hidden Class 可独立离场）**：任何残留 `ThreadLocal` 或静态缓存都会钉死整棵 `ClassLoaderData`。JDK 24–27 已用标准 `java.lang.classfile`（JEP 484）、`Lookup.defineHiddenClass`（JEP 371）与 MethodHandle 反射（JEP 416）替换第三方 ASM 与旧动态类膨胀路径 [[18]](https://openjdk.org/jeps/371) [[20]](https://openjdk.org/jeps/416) [[21]](https://openjdk.org/jeps/484)。
 
 从四维视角看，本篇在结构维拆解 `.class` 布局、常量池、`InstanceKlass` 与 `ClassLoaderData`；在时序维追踪双亲委派、`parallelLockMap`、`PlaceholderTable` 与 `<clinit>` 监视器并发交互；在成本维量化伙伴块碎片、64 KiB 懒提交、类空间 80% 裁剪与动态类泄漏耗尽曲线；在演进维贯通 JDK 7 PermGen 至 JDK 27 现代字节码容器的完整路径。
@@ -220,7 +220,7 @@ resolve_instance_class_or_null(name, class_loader):
 
 ## 第 3 章 · Elastic Metaspace 内核与 Compressed Class Space 容量边界
 
-JDK 8 经 JEP 122 移除堆内 PermGen、将类元数据迁至原生内存 Metaspace [[16]](https://openjdk.org/jeps/122)。JDK 16 的 JEP 387（Elastic Metaspace）重写了分配器以根治微加载器高碎片与退页滞后 [[19]](https://openjdk.org/jeps/387)；JDK 27 默认开启 Compact Object Headers（JEP 519）后，压缩类空间的寻址与容量上限进一步重塑 [[22]](https://openjdk.org/jeps/519)。
+JDK 8 经 JEP 122 移除堆内 PermGen、将类元数据迁至原生内存 Metaspace [[16]](https://openjdk.org/jeps/122)。JDK 16 的 JEP 387（Elastic Metaspace）重写了分配器以根治微加载器高碎片与退页滞后 [[19]](https://openjdk.org/jeps/387)；JDK 27 默认开启 Compact Object Headers（JEP 534，延续 JDK 25 JEP 519）后，压缩类空间的寻址与容量上限进一步重塑 [[22]](https://openjdk.org/jeps/519)。
 
 ### 3.1 `ClassLoaderData`、双 Arena 隔离与 `FreeBlocks` 二级复用
 
@@ -304,7 +304,7 @@ COH 下 `shift=10` 时 $`2^{22+10} = 4\text{ GiB}`$，最大恰好容 $`2^{22} -
 
 `-XX:MetaspaceSize`（64 位默认 21 MiB）代表首次触发 Metaspace 驱动 GC 的高水位线 `capacity_until_GC`，不表示初始预分配。微服务冷启动常耗 100–160 MiB，保持默认 21 MiB 会引发多次启动期 `Metadata GC Threshold` 停顿，生产常将其设至稳态上方（如 `256m`）。类卸载后空闲率高于 `MaxMetaspaceFreeRatio`（70%）时，`MetaspaceGC::compute_new_size` 施加四步缩容阻尼（连续 4 次回调分别缩 0%、10%、40%、100%），防止水位抖动。
 
-分配失败时，`Metaspace::report_metadata_oome` 区分两类异常文案 [[10]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/memory/metaspace.cpp)：申请 `Klass` 超出类空间报 `java.lang.OutOfMemoryError: Compressed class space`（如 2025 年公开的 Eclipse BIRT 故障，Tomcat 上 Mozilla Rhino 动态编译脚本类在 `-XX:CompressedClassSpaceSize=2g` 下仍撞破类空间抛出此异常 [[26]](https://github.com/eclipse-birt/birt/discussions/2170)）；非类区或整体触顶 `MaxMetaspaceSize` 则报 `java.lang.OutOfMemoryError: Metaspace`。
+分配失败时，`Metaspace::report_metadata_oome` 区分两类异常文案 [[10]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/memory/metaspace.cpp)：申请 `Klass` 超出类空间报 `java.lang.OutOfMemoryError: Compressed class space`（如 2025 年公开的 Eclipse BIRT 讨论 `#2170`，生产 Tomcat 在配置 `-XX:CompressedClassSpaceSize=2g` 下仍抛出此异常，社区排查指向疑似与 Mozilla Rhino 动态类生成相关的已知问题 [[26]](https://github.com/eclipse-birt/birt/discussions/2170)）；非类区或整体触顶 `MaxMetaspaceSize` 则报 `java.lang.OutOfMemoryError: Metaspace`。
 
 ---
 
@@ -415,7 +415,7 @@ Class (reserved=1686933KB, committed=707989KB)
 
 48,326 个类、707,989 KiB 提交原生内存纹丝不动，根因在于 Pipeline 经 `CpsGroovyShell$CleanGroovyClassLoader` 动态编译 Groovy 类，关闭 `groovy.use.classvalue` 后 Groovy 全局 `ClassInfo` 缓存拉住强引用链（叠加上失败构建跳过清理），令整批 CLD 的 `is_alive()` 恒为 `true` 而无法卸载。
 
-- **修复与启示**：恢复 `-Dgroovy.use.classvalue=true`（改用 `java.lang.ClassValue` 弱挂钩 `Class` 生命周期）并补齐清理路径后，空载 Metaspace 回落至 300 MiB 以下。任何面向动态类的全局元数据缓存均应采用 `ClassValue<T>` 取代 `ConcurrentHashMap<Class<?>, ...>`。
+- **修复与启示**：除回溯 `-Dgroovy.use.classvalue=true` 与失败构建清理路径外，Jenkins 维护者后续进一步在 `JENKINS-50223` 中定位到 `ClassHelperCache` 滞留共享库类引用，并于 2019 年 5 月随 Pipeline Groovy Plugin（`workflow-cps`）2.69 发布清理修复，使动态类在构建结束后得以释放。任何面向动态类的全局元数据缓存均应采用 `ClassValue<T>` 取代 `ConcurrentHashMap<Class<?>, ...>`。
 
 ### 5.4 【示意】规则引擎动态编译表达式类导致 Metaspace 8.50 小时耗尽算例
 

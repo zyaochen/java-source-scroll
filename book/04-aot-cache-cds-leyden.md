@@ -230,7 +230,7 @@ return CompLevel_limited_profile;
 ```
 
 1. **热点跨级冲刺（`0 → 4` 或 `0 → 2 → 4`）**：训练期达 Tier 4 且具 `_final_profile` 的热点方法，在所有依赖类已初始化（`_init_deps_left == 0`）且启用 `-XX:+SkipTier2IfPossible` 时直接挂载归档 `MethodData` 跃入 C2，绕过 Tier 3 重型插桩；否则暂留轻量的 Tier 2，待依赖类初始化后经 `TrainingReplayQueue` 异步将 `_init_deps_left` 归零立即晋升。开启实验参数 `-XX:+AOTCompileEagerly` 更可在类初始化瞬间预提交 C2 队列。
-2. **温方法防过编译**：仅进过 Tier 2/3 的启动期方法由 `should_delay_standard_transition()` 在运行时计数超越训练历史值前压在 Tier 2，避免挤占 C2 队列。
+2. **温方法防过编译**：仅进过 Tier 2/3 的启动期方法由 `should_delay_standard_transition()` 在运行时计数超过训练历史值前压在 Tier 2，避免挤占 C2 队列。
 3. **纯内联方法免顶层编译**：`mtd->only_inlined()` 为真时停留在 `CompLevel_none`，节省 CodeCache。
 4. **生产分布漂移自愈**：若线上新多态类型触发逆优化回退 Tier 0，`deopt && !is_method_profiled(method)` 自动将其送入 Tier 3 重采生产真实分布再编 C2，守住 HotSpot 投机优化的自适应能力。
 
@@ -336,7 +336,7 @@ Java 启动优化沿两条路线演进：GraalVM Native Image 走「封闭世界
 ### 5.1 【公开事故】Adoptium / XDEV Software（JDK-8388703）：AVX-512 节点训练 AOT Cache 致异构 CPU 在 `~AdapterBlob` 触发 `SIGILL`
 
 - **事故现象**：2026 年 7 月，XDEV Software 在 Eclipse Temurin `25.0.3+9-LTS`（Linux x64 / Alpine）Spring Boot CI 流水线启用 AOT Cache 后提交了 `adoptium/adoptium-support#1507`（上游 `JDK-8388703`）[[26]](https://github.com/adoptium/adoptium-support/issues/1507)[[27]](https://github.com/openjdk/jdk25u-dev/pull/677)。即便生产启动使用容错模式 `-XX:AOTMode=auto`，镜像调度到部分 Runner 或物理节点后仍未降级，而是在启动 0.125 s 时直接抛出 `SIGILL (0x4)` 非法指令信号终止，崩溃帧稳定指向 `v ~AdapterBlob`。
-- **源码根因**：JDK 25.0.3 在开启 AOT Cache 时默认打开 `AOTAdapterCaching`，把 `i2c2i` 适配器汇编写入 `ac` 区。当构建节点落在支持 AVX-512 的 AMD Zen 4（或开启 QEMU SVE 的 ARM64 构建机）时，适配器内嵌了扩展向量指令；而 JDK 25 仅比对基础 CPU 架构，缺失细粒度 CPU 特征校验。镜像调度至仅支持 AVX2 的 Zen 2 宿主机后，JVM 直接跳转执行含 AVX-512 指令的 `AdapterBlob` 触发硬件 `SIGILL`。
+- **源码根因**：JDK 25.0.3 在开启 AOT Cache 时默认打开 `AOTAdapterCaching`，把 `i2c2i` 适配器汇编写入 `ac` 区。当构建节点落在支持 AVX-512 的 AMD Zen 4/Zen 5（报告人实测构建机为 Ryzen 9700X / Zen 5，复现步骤标注 Zen 4+，以及开启 QEMU SVE 的 ARM64 构建机）时，适配器内嵌了扩展向量指令；而 JDK 25 仅比对基础 CPU 架构，缺失细粒度 CPU 特征校验。镜像调度至仅支持 AVX2 的 Zen 2（Ryzen 3700X）宿主机后，JVM 直接跳转执行含 AVX-512 指令的 `AdapterBlob` 触发硬件 `SIGILL`。
 - **止血与 JDK 27 根治**：OpenJDK 在 `openjdk/jdk25u-dev#677`（JDK 25.0.5）中将 JDK 25 的 `AOTAdapterCaching` 默认置 `false` 止血；而 OpenJDK 27 经 `JDK-8377507` 在 `aotCodeCache.cpp:481-519` 落地完整的 `AOTCodeCache::Config::verify_cpu_features()`，逐位比对 CPU 特性位图，不兼容时安全关闭 `ac` 区并打印缺失指令集名，保住其余四区加速且杜绝 `SIGILL`。跨代混部机群宜在最低公分母 CPU 上构建或于 x64 训练期显式约束 `-XX:UseAVX=2`。
 
 ### 5.2 【公开事故】Quarkus（#54876）：运行时挂载 `StartFlightRecording` 隐式注入 `jdk.jfr` 击穿模块图致启动退化 4.45 倍

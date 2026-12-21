@@ -1,6 +1,6 @@
 # JVM-21｜观测、剖析与生产排障｜NMT 原生内存追踪、容器 cgroup 适配、八类 OOM 与 hs_err 崩溃分析
 
-> **一句话**：容器化生产环境的 Java 内存与崩溃排障，本质在于厘清「HotSpot 进程内统计」「libc 原生分配器」「Linux 内核 cgroup 裁决」三套不重叠的视图——OpenJDK 27（`jdk-27.0.1.1-ga`）以 18 B 块头与红黑树 `VMATree` 将 NMT 提速约 40 倍并配备 `MallocLimit` 熔断与 `TrimNativeHeapInterval` 修剪，以解耦 `/proc/cgroups` 的 cgroup v2 探测与父限额上溯收紧容器配额，以 G1 接入 `UseGCOverheadLimit` 补齐八类 OOM 防线，并以步进式 `hs_err_pid.log` 将 `SIGSEGV`/`SIGBUS`/`SIGILL` 精准归因。
+> **一句话**：容器化生产环境的 Java 内存与崩溃排障，本质在于厘清「HotSpot 进程内统计」「libc 原生分配器」「Linux 内核 cgroup 裁决」三套不重叠的视图——OpenJDK 27（`jdk-27.0.1.1-ga`）以 18 B 块头与红黑树 `VMATree` 将虚存追踪由 O(N) 链表升级为 O(log M) 树结构并配备 `MallocLimit` 熔断与 `TrimNativeHeapInterval` 修剪，以解耦 `/proc/cgroups` 的 cgroup v2 探测与父限额上溯收紧容器配额，以 G1 接入 `UseGCOverheadLimit` 补齐八类 OOM 防线，并以步进式 `hs_err_pid.log` 将 `SIGSEGV`/`SIGBUS`/`SIGILL` 精准归因。
 >
 > 🎯 **这篇文档解决什么问题**：基于 OpenJDK 27（`jdk-27.0.1.1-ga`）源码与 `calc/21.py` 复算模型，拆解 NMT 18 B 块头、`NMTPreInit`、红黑树 `VMATree` 与 glibc 64 MiB Arena 盲区；追踪 cgroup v1/v2 探测、`cpu.max`/`MaxRAMPercentage` 收敛、`MallocLimit` 与 `malloc_trim` 时序；量化 NMT 开销与 2–16 GiB Pod 安全配额；构建八类 OOM 分诊树与 `hs_err` 五步归因法；复盘三起公开事故与一起 4 GiB 容器推演，收尾于 12 条 Runbook 清单。
 >
@@ -8,7 +8,7 @@
 
 ## 导读 · 先给结论
 
-- **结论 1（NMT 用 18 B 块头与红黑树 `VMATree` 覆盖 28 类子系统，但存在三大盲区）**：开启 `-XX:NativeMemoryTracking=summary|detail` 后，每次 `os::malloc` 附加 16 B `MallocHeader` 与 2 B 尾金丝雀（合计 18 B），经 glibc 16 B 对齐后小块净增 16 B 或 32 B；虚存由红黑树 `VMATree` 维护，较旧链表提速约 40 倍。NMT 对 glibc 64 MiB Arena 碎片、JNI/FFM 直调 `malloc` 与 cgroup 计入的 Linux Page Cache 均不可见，对账需配合 `jcmd System.map` 与 `System.native_heap_info`。
+- **结论 1（NMT 用 18 B 块头与红黑树 `VMATree` 覆盖 28 类子系统，但存在三大盲区）**：开启 `-XX:NativeMemoryTracking=summary|detail` 后，每次 `os::malloc` 附加 16 B `MallocHeader` 与 2 B 尾金丝雀（合计 18 B），经 glibc 16 B 对齐后小块净增 16 B 或 32 B；虚存由红黑树 `VMATree` 维护，大幅消除旧有序链表的 O(N) 瓶颈（万级区间微基准提速 70 倍以上）。NMT 对 glibc 64 MiB Arena 碎片、JNI/FFM 直调 `malloc` 与 cgroup 计入的 Linux Page Cache 均不可见，对账需配合 `jcmd System.map` 与 `System.native_heap_info`。
 - **结论 2（宿主机核数驱动的 glibc Arena 上限是「堆平稳却 Exit 137」的高频隐因）**：64 位 Linux 下 glibc 默认按宿主机核数的 8 倍设 Arena 上限（64 核达 512 个 64 MiB 区），忽略容器 CPU quota。48 个活跃 Arena 各滞留 24 MiB 即隐藏 1,152 MiB RSS；设置 `MALLOC_ARENA_MAX=2` 或 `4` 可压至 48/96 MiB，叠加 `-XX:TrimNativeHeapInterval` 定时 `malloc_trim(0)` 归还内核[[20]](https://github.com/openjdk/jdk/pull/14781)。
 - **结论 3（OpenJDK 27 容器探测已解耦 `/proc/cgroups` 并停用 `cpu.shares`，安全堆占比随规格递升）**：`OSContainer::init()` 经 `cgroup.controllers` 识别 cgroup v2 并用 `CgroupUtil::adjust_controller()` 上溯父级最小限额，绕开 Linux 6.12 失灵；核数仅取 $`\lceil \text{quota}/\text{period} \rceil`$。因非堆基底固定，2/4/8/16 GiB Pod 的安全 `MaxRAMPercentage` 依次约为 50.0%、62.5%、68.8% 与 71.9%。
 - **结论 4（八类 OOM 贯穿堆内至内核强杀，JDK 27 G1 已补齐 GC 过载熔断）**：`Java heap space`、`GC overhead limit exceeded`（98% 耗时 / 2% 空闲 / 连续 5 次，G1 经 PR `#27950` 接入[[26]](https://github.com/openjdk/jdk/pull/27950)）、`Metaspace`（默认无上限）、`Compressed class space`（默认 1 GiB）、`Direct buffer memory`（退避 511 ms）、`unable to create native thread`（4 次 `EAGAIN` 共 7 ms）、`Requested array size exceeds VM limit`（2,147,483,645）与容器 `OOMKilled`（Exit 137）各有唯一指纹。
@@ -78,9 +78,9 @@ NMT 对 C-Heap（`os::malloc` / `os::realloc` / `os::free`）采用「带内块�
 
 Java 堆、Metaspace、CodeCache、CDS 与线程栈均经 `os::reserve_memory`（`mmap(..., PROT_NONE)`）与 `os::commit_memory`（赋读写权限）向内核申领虚存，走 NMT 第二轨道 `VirtualMemoryTracker`[[6]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/nmt/virtualMemoryTracker.cpp)。
 
-JDK 24 以前，虚存区间存放在单向链表里，高并发提交或数千条线程栈切分时操作退化为 O(N) 并放大 `NmtVirtualMemory_lock` 争用。PR `#20425`（JDK-8337217）起将底层重写为 `VMATree`，OpenJDK 27 中落地为平衡红黑树（`RBTree`，`vmatree.hpp`）数轴边界点结构[[7]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/nmt/vmatree.hpp)[[23]](https://github.com/openjdk/jdk/pull/20425)：
+JDK 26 以前，虚存区间存放在单向链表里，高并发提交或数千条线程栈切分时操作退化为 O(N) 并放大 `NmtVirtualMemory_lock` 争用。JDK 26 的 PR `#20425`（JDK-8337217）将底层重写为 `VMATree`，OpenJDK 27 中进一步以平衡红黑树（`RBTree`，`vmatree.hpp`）维护数轴边界点结构[[7]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/nmt/vmatree.hpp)[[23]](https://github.com/openjdk/jdk/pull/20425)：
 
-- **边界点编码与 40 倍提速**：`VMATree` 仅在地址状态跳变处插入节点，记录右侧区间 `StateType`（`Released = 0`、`Reserved = 1`、`Committed = 3`）、`MemTag` 与 `StackIndex`；每次区间变更在 O(log M) 内合并相邻同态段并产出 `VMATree::SummaryDiff`，经 `apply_summary_diff()` 直接原子更新 `VirtualMemorySummary` 的 `reserved`/`committed` 与峰值，基准测得响应速度提升约 40 倍。
+- **边界点编码与 40 倍提速**：`VMATree` 仅在地址状态跳变处插入节点，记录右侧区间 `StateType`（`Released = 0`、`Reserved = 1`、`Committed = 3`）、`MemTag` 与 `StackIndex`；每次区间变更在 O(log M) 内合并相邻同态段并产出 `VMATree::SummaryDiff`，经 `apply_summary_diff()` 直接原子更新 `VirtualMemorySummary` 的 `reserved`/`committed` 与峰值，PR `#20425` 微基准在 10,000 区间插入删除场景下测得较旧链表提速 70 倍以上。
 - **线程栈惰性驻留探测**：线程栈创建时按 `-Xss`（默认 1 MiB）保留虚址，物理页由缺页中断懒提交。为消除实时追踪开销，`VirtualMemoryTracker` 仅在执行 `jcmd VM.native_memory` 快照瞬间，由 `SnapshotThreadStackWalker` 遍历 `mtThreadStack` 并调用 `os::first_resident_in_range()`（Linux 下依托 `mincore(2)`）补计真实驻留页。因此 250 条默认 `-Xss1m` 线程在 NMT 中常显示 `reserved=250 MiB`、`committed≈62.5 MiB`（每线程约 256 KiB）。
 
 ### 1.3 为何进程 RSS 总是高于「Heap + NMT」：五层归属与 glibc 64 MiB Arena 盲区
@@ -387,7 +387,7 @@ v  ~StubRoutines::arraycopy / ~Blob    -> VM 动态生成桩（Intrinsic 向量�
 
 [22] Severin Gehwolf. OpenJDK PR #17198 (JDK-8322420): cgroup v2 limits in parent nested control groups are not detected (2024) [https://github.com/openjdk/jdk/pull/17198](https://github.com/openjdk/jdk/pull/17198)
 
-[23] Johan Sjolen. OpenJDK PR #20425 (JDK-8337217): Port VirtualMemoryTracker to use VMATree (2024) [https://github.com/openjdk/jdk/pull/20425](https://github.com/openjdk/jdk/pull/20425)
+[23] Afshin Zafari. OpenJDK PR #20425 (JDK-8337217): Port VirtualMemoryTracker to use VMATree (2025) [https://github.com/openjdk/jdk/pull/20425](https://github.com/openjdk/jdk/pull/20425)
 
 [24] Thomas Fitzsimmons, Severin Gehwolf. OpenJDK PR #23811 (JDK-8347811 / JDK-8349988): Container detection for cgroups v2 without /proc/cgroups (2025) [https://github.com/openjdk/jdk/pull/23811](https://github.com/openjdk/jdk/pull/23811)
 

@@ -1,0 +1,61 @@
+{
+  "type": "evolution_chain",
+  "title": "HotSpot JVM 六代跃迁：从 PermGen 与偏向锁走到 Lilliput 与 Leyden",
+  "width": 1300,
+  "steps": [
+    {
+      "era": "JDK 6–8",
+      "title": "经典服务端基线",
+      "problem": "客户端与服务端编译器割裂；PermGen 固定上限频发 OOM；老年代回收停顿长",
+      "breakthrough": "分层编译 C1+C2 成熟、Metaspace 取代 PermGen、invokedynamic 与 Lambda 落地",
+      "new_pain": "CMS 碎片与 Concurrent Mode Failure；容器 cgroup 感知缺失；偏向锁撤销 STW 长",
+      "tone": "amber"
+    },
+    {
+      "era": "JDK 9–11",
+      "title": "G1 默认与并发基建",
+      "problem": "大堆停顿不可控；String UTF-16 占双倍堆；动态剖析缺低开销标准引擎",
+      "breakthrough": "Compact Strings、G1 成为默认 GC、Thread-Local Handshakes、JFR 开源与 ZGC 亮相",
+      "new_pain": "单代 ZGC 遇高分配率易 Allocation Stall；平台线程 1:1 难撑百万 I/O 连接",
+      "tone": "amber"
+    },
+    {
+      "era": "JDK 15–17",
+      "title": "弹性元空间与历史包袱出清",
+      "problem": "偏向锁撤销破坏现代多核尾延迟；Metaspace 空洞难归还 OS；CMS 维护停滞",
+      "breakthrough": "JEP 374 废弃偏向锁、JEP 387 Elastic Metaspace、ZGC/Shenandoah 转正、移除 CMS",
+      "new_pain": "JNI 临界区仍钉死 GC；百万阻塞服务仍被迫写复杂回调式异步框架",
+      "tone": "blue"
+    },
+    {
+      "era": "JDK 21",
+      "title": "虚拟线程与分代 ZGC 拐点",
+      "problem": "线程池与响应式编程两难；单代 ZGC 内存与 CPU 成本偏高",
+      "breakthrough": "JEP 444 Virtual Threads、JEP 439 分代 ZGC、JEP 451 动态 Agent 限制与序列集合",
+      "new_pain": "虚拟线程遇 synchronized 仍钉死载体 OS 线程；JNI 缺现代安全替代",
+      "tone": "blue"
+    },
+    {
+      "era": "JDK 22–25",
+      "title": "FFM、无 Pinning 与 Leyden 起跑",
+      "problem": "JNI 临界区危险且慢；虚拟线程被锁钉死；微服务冷启动与预热耗时偏长",
+      "breakthrough": "JEP 454 FFM API、JEP 491 解除 synchronized Pinning、AOT Cache 与 JFR 协作/CPU 采样",
+      "new_pain": "12/16 B 对象头仍占大堆可观比例；G1 同步写后屏障拖累写入吞吐",
+      "tone": "blue"
+    },
+    {
+      "era": "JDK 26–27",
+      "title": "Lilliput 默认与 G1/分代全面收敛",
+      "problem": "小对象内存密度受限于双词对象头；多代 GC 与云原生启动仍有最后几公里损耗",
+      "breakthrough": "JEP 534 8 B 紧凑对象头默认开启、JEP 522 G1 双卡表、分代 ZGC/Shenandoah 收敛",
+      "new_pain": "全书以 OpenJDK 27（jdk-27.0.1.1-ga，commit 03d8fb0da1）为一手源码基线",
+      "tone": "green"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "text": "HotSpot 三十年演进的隐线非常清晰：用编译期与运行时更精细的元数据（Compact Headers、AOT Cache、LockStack、Load/Write Barriers）持续换取更小的内存足迹与更短的全局停顿。",
+      "tone": "purple"
+    }
+  ]
+}

@@ -11,7 +11,7 @@
     { "id": "q_vt", "kind": "question", "label": "线程或虚拟线程卡死？", "detail": "含大量未挂载 VirtualThread", "tone": "purple" },
     { "id": "r_cpu", "kind": "recommend", "label": "asprof cpu+wall 或 JFR", "detail": "容器无 perf 权自动退 ctimer；勿与 JEP 509 混用 SIGPROF", "tone": "green" },
     { "id": "r_alloc", "kind": "recommend", "label": "asprof --alloc 512k + live", "detail": "零 STW 抓分配与存活火焰图；确认泄漏后再摘流 heap_dump -gz=1", "tone": "green" },
-    { "id": "r_nmt", "kind": "recommend", "label": "VM.system_map + nativemem", "detail": "定位 glibc 碎片（trim_native_heap）或 JNI/Direct 泄漏", "tone": "green" },
+    { "id": "r_nmt", "kind": "recommend", "label": "System.map + nativemem", "detail": "定位 glibc 碎片（trim_native_heap）或 JNI/Direct 泄漏", "tone": "green" },
     { "id": "r_vt", "kind": "recommend", "label": "Thread.dump_to_file -format=json", "detail": "逐线程 Handshake 零全局 STW，落盘输出完整虚拟线程树与锁", "tone": "green" },
     { "id": "anti_hd", "kind": "antipattern", "label": "禁止在线盲跑无 -gz 堆转储", "detail": "默认 Full GC + 2 倍磁盘峰值，极易 ENOSPC 与探针摘流", "tone": "red" }
   ],

@@ -318,8 +318,8 @@ OpenJDK 27 默认开启三项 C2 编译期锁优化，在进入运行时前便�
 2020 至 2026 年间 HotSpot 同步子系统依次完成六次收口：
 
 1. JDK 15（2020）：JEP 374 默认禁用并废弃偏向锁，同期异步通缩移出 STW 安全点。
-2. JDK 18（2022）：PR #4522 删除 `UseBiasedLocking` 与逾 5,200 行偏向锁代码，释放 `markWord` 第 2 位。
-3. JDK 21–23（2023–2024）：PR #10907 引入 `LockStack` 轻量锁并于 JDK 22 转默认、JDK 23 补齐栈顶重入；同期 PR #13474 / #13635 落地 60 秒保底通缩与零间隔防护。
+2. JDK 18（2022）：PR #4522 将 `UseBiasedLocking` 标记为废弃过期前态（obsolete，参数暂留告警）并删除 5,262 行偏向锁实现代码，释放 `markWord` 第 2 位（该参数本身于 JDK 19 彻底过期移除）。
+3. JDK 21–23（2023–2024）：PR #10907 在 JDK 21 引入 `LockStack` 轻量锁，JDK 23 补齐栈顶重入（PR #16606）并将 `LM_LIGHTWEIGHT` 正式切换为默认锁模式（PR #17932）；同期 PR #13474 / #13635 落地 60 秒保底通缩与零间隔防护。
 4. JDK 24（2025）：JEP 450 实验引入紧凑对象头[[16]](https://openjdk.org/jeps/450)；JEP 491 将 `ObjectMonitor::_owner` 改为 64 位线程 ID，彻底解除 `synchronized` 引起的虚拟线程载体 Pinning[[17]](https://openjdk.org/jeps/491)。
 5. JDK 25–26（2025–2026）：PR #23421 将 `_cxq` 与 `_EntryList` 合并为单链表 `_entry_list`；PR #27041 删除 `LockingMode`、`LM_LEGACY` 与 `BasicLock::_displaced_header`。
 6. JDK 27（2026）：PR #29383 重写 C2 可直查的开放寻址 `ObjectMonitorTable`，随后默认开启外置表与 JEP 534 8 B 紧凑头，PR #30988 将 `FastLockingSpins` 校准至 8。
@@ -342,7 +342,7 @@ OpenJDK 27 已把 JEP 491 编入默认同步器（`Continuation` 栈块复制机
 
 ## 第 5 章 · 典型故障与公开事故：偏向锁 STW、通缩滞留与外置表自旋退化
 
-### 5.1 【公开事故】生产 JDK 8 偏向锁撤销与 Apache Cassandra 禁用实践：单次 RevokeBias 引发 8,925 ms 停顿
+### 5.1 【公开事故】生产 JDK 8 偏向锁撤销与 Apache Cassandra 禁用实践：单次 RevokeBias 引发 9,456 ms 停顿
 
 - **涉及对象与时间**：Christopher Berner 生产 Java 服务停顿复盘（2015 年 5 月）[[29]](https://cberner.com/2015/05/24/debugging-jvm-safepoint-pauses/) 与 Apache Cassandra 官方配置（`conf/jvm11-server.options`）[[30]](https://github.com/apache/cassandra/blob/trunk/conf/jvm11-server.options)。
 - **故障现象**：一项线上 Java 应用出现多秒级全局冻结，而 GC 单次回收仅约 200 ms。开启 `-XX:+PrintGCApplicationStoppedTime -XX:+PrintSafepointStatistics` 后捕获到非 GC 安全点停顿：
@@ -355,7 +355,7 @@ vmop                    [threads: total initially_running wait_to_block]
 [         0  3471 3583     531 5342] 0
 ```
 
-- **根因拆解**：154 条线程中仅 3 条阻塞进安全点即把 `block` 拖长至 3,471 ms（`sync` 3,583 ms），`RevokeBias` 本身再耗 5,342 ms 叠 531 ms `cleanup`，单次撤销冻结全局近 9 秒（`sync + vmop = 8,925 ms`）。多线程服务端几乎吃不到偏向红利，却反复触发 STW 安全点放大长 TTSP。
+- **根因拆解**：154 条线程中仅 3 条阻塞进安全点即把 `block` 拖长至 3,471 ms（`sync` 3,583 ms），`RevokeBias` 本身再耗 5,342 ms 叠 531 ms `cleanup`，单次撤销冻结全局达 9.46 秒（`sync + cleanup + vmop = 9,456 ms`，其中 `sync + vmop = 8,925 ms`）。多线程服务端几乎吃不到偏向红利，却反复触发 STW 安全点放大长 TTSP。
 - **行业处置**：Apache Cassandra 在官方 `conf/jvm11-server.options` 硬编码 `-XX:-UseBiasedLocking`；OpenJDK 于 JDK 15 默认禁用并在 JDK 18 删除偏向锁。存量 JDK 8/11 高并发节点禁用偏向锁仍是最低成本的止血动作。
 
 ### 5.2 【公开事故】OpenJDK 异步通缩上限单调锁定与零间隔陷阱（JDK-8305994 / JDK-8306825）
@@ -369,7 +369,7 @@ vmop                    [threads: total initially_running wait_to_block]
 
 - **涉及对象与时间**：OpenJDK 27 开发周期（2026 年 3–4 月，Fredrik Bredberg 经 PR #29383、PR #30331 与 PR #30988 修复）。
 - **故障现象**：PR #29383 重写开放寻址 `ObjectMonitorTable` 消除 Spring PetClinic 紧凑头回归，PR #30331 将其设为默认后，Renaissance `philosophers`（高频短临界区竞争）吞吐下跌 30%。
-- **根因拆解**：CPU 采样显示大量时间耗在 `fast_lock_spin_enter()` 的 `SpinPause()` 空转。旧拉链并发哈希表膨胀昂贵，经验默认将 `FastLockingSpins` 设为 13（8,174 次 `SpinPause()`，约 327 µs）；开放寻址表大幅压低膨胀与查找代价后，13 档自旋反成纯算力浪费。
+- **根因拆解**：CPU 采样显示大量时间耗在 `fast_lock_spin_enter()` 的 `SpinPause()` 空转。旧拉链并发哈希表膨胀昂贵，经验默认将 `FastLockingSpins` 设为 13（8,174 次 `SpinPause()`，约 327 µs）；开放寻址表压低膨胀与查找代价后，13 档自旋反成纯算力浪费。
 - **修复与启示**：PR #30988 将 `FastLockingSpins` 降至 8（247 次 `SpinPause()`，降幅 33.09 倍），30% 退化完全消除。升级 JDK 27 时若从旧环境沿用 `-XX:FastLockingSpins=13`，应一并移除。
 
 ### 5.4 【示意】订单网关突发锁膨胀：通缩失灵下的 457.59 MiB 滞留与自旋核耗对比

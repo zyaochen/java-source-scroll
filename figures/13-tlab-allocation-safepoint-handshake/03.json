@@ -1,7 +1,7 @@
 {
   "type": "log_tape",
   "title": "每线程双轮询字段把安全点与栈水印并入单条比较",
-  "subtitle": "JavaThread::ThreadData（16 B）配合 8 KiB 双静态页，运行期零 mprotect 与零 TLB Shootdown",
+  "subtitle": "SafepointMechanism::ThreadData（16 B）配合 8 KiB 双静态页，运行期零 mprotect 与零 TLB Shootdown",
   "badge": "轮询剖面",
   "width": 1280,
   "panels": [

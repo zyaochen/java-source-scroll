@@ -12,7 +12,7 @@
 - **结论 2（公平与非公平吞吐差数倍至十余倍；JDK 25+ 读写锁升至 64 位 AQLS）**：按唤醒切换 8,000 ns、临界区 200 ns 建模，公平锁约 121,951 ops/s，非公平锁每轮闯入 8 次达 823,045 ops/s（6.75 倍）、16 次达 1,398,601 ops/s（11.47 倍），队首等待由 8.20 μs 升至 11.44 μs。JDK 25（`JDK-8352971`）将 `ReentrantReadWriteLock.Sync` 迁至 64 位 `AbstractQueuedLongSynchronizer`，读写上限由 65,535 扩至 2,147,483,647（32,768.50 倍）[[15]](https://github.com/openjdk/jdk/pull/24261)。
 - **结论 3（`StampedLock` 靠 56 位版本戳与 `loadFence()` 零写乐观读，JDK 14+ 根除中断空转）**：低 7 位存读数（上限 126，127 作 `readerOverflow` 自旋锁）、第 7 位为 `WBIT=128`、高 56 位为版本号（初值 `ORIGIN=256`，1 亿写/秒需 22.83 年回绕）。8 核 99:1 算例下乐观读把 10 万请求的读 CAS 从 198,000 次压至 3,960 次，吞吐为 `ReentrantReadWriteLock` 的 12.77 倍。JDK 8u 短路漏清中断位导致每秒空转约 833 万次吃满单核，OpenJDK 27 已先清中断位后补回。
 - **结论 4（`ForkJoinPool` 靠奇偶双端队列与 64 位 `ctl` 维持并行度，阻塞 I/O 与位域借位均可令池停摆）**：偶数槽 512 容量外部队列与奇数槽 64 容量内部队列分离提交与窃取，`@Contended("w")` 128 B 填充消伪共享。16 核 `commonPool` 默认并行度 15、补偿上限 271 线程；在 `parallelStream()` 跑阻塞 I/O 不触发补偿，会拖垮共享池。
-- **结论 5（三起公开事故覆盖队列活锁、公共池饿死与控制字借位）**：`JDK-8386085` 暴露 AQS/AQLS/`StampedLock` `cleanQueue()` 队尾抹空 `next` 致 12+ 核活锁；Jenkins `#939` 因 `parallel()` 混跑阻塞 JGit 与限流休眠致 14/14 线程挂死而健康探针 < 10 ms；`JDK-8351933` 修复潜伏十年的 `ctl` 递减 `TC` 借位踩坏 `RC` 缺陷。
+- **结论 5（三起公开事故覆盖队列活锁、公共池饿死与控制字借位）**：`JDK-8386085` 暴露 AQS/AQLS/`StampedLock` `cleanQueue()` 队尾抹空 `next` 致多核短超时活锁；Jenkins `#939` 因 `parallel()` 混跑阻塞 JGit 与限流休眠致 14/14 线程挂死而健康探针 < 10 ms；`JDK-8351933` 修复潜伏十年的 `ctl` 递减 `TC` 借位踩坏 `RC` 缺陷。
 
 全文按结构、时序、成本、演进四维展开，覆盖现代 AQS、`ReentrantLock`/`Condition`/64 位读写锁、`StampedLock`、`ForkJoinPool`、三起公开事故加示意算例及 12 条 Runbook。
 
@@ -357,7 +357,7 @@ ForkJoinPool 64 位 volatile long ctl 位域（OpenJDK 27 ForkJoinPool.java:1109
 ### 5.1 【公开事故】OpenJDK（JDK-8386085，2026）：AQS、`AbstractQueuedLongSynchronizer` 与 `StampedLock` 的 `cleanQueue()` 高并发取消活锁
 
 - **组织与一手出处**：OpenJDK Core Libraries（Viktor Klang 修复、Doug Lea 与 Alan Bateman 评审、Kirill Shirokov 跨类识别与回溯），主线 PR `#31436`（2026 年 6 月 9 日，提交 `7644d4afd4`）与 OpenJDK 27 回溯 PR `#31595`（2026 年 6 月 19 日）[[16]](https://github.com/openjdk/jdk/pull/31436)[[17]](https://github.com/openjdk/jdk/pull/31595)。
-- **故障现象**：在 12 核以上硬件线程环境中，当多线程向无可用许可的 `Semaphore`（及同源 AQS / AQLS / `StampedLock`）高频发起微秒级短超时 `tryAcquire()` 时，大量节点密集入队后立刻超时取消，调用 `cleanQueue()` 的线程陷入永不退出的 CPU 100% 活锁。
+- **故障现象**：在多核 x86/x64 机器的 JIT 编译运行环境下，当多线程向无可用许可的 `Semaphore`（及同源 AQS / AQLS / `StampedLock`）高频发起微秒级（< 1 ms）短超时 `tryAcquire()` 时，大量节点密集入队后立刻超时取消，调用 `cleanQueue()` 的线程陷入永不退出的 CPU 100% 活锁。
 - **源码级根因**：三类同步器共享同一段 `cleanQueue()` 逻辑。修复前，当已取消节点 `q` 位于队尾（`s == null`）且 `casTail(q, p)` 成功后，代码无条件执行 `p.casNext(q, s)`（即把 `p.next` 抹为 `null`）：
   ```java
   // 修复前（AQS / AQLS / StampedLock 三处同源缺陷）：

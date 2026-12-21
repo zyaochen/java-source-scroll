@@ -132,7 +132,7 @@ OpenJDK 27 64 位 markWord 逐位布局（MSB bit 63 -> LSB bit 0）：
 | 有效类 ID 上限 | $`2^{32} - 1`$（受 4 GiB 空间制约） | $`2^{22} - 1 = 4,194,303`$ | `compressedKlass.cpp:155-168` |
 | `_base` 与 `_shift` 策略 | 优先 Zero-Based（x64 选 0/3，AArch64 恒 0） | 固定 `_base = addr`，`_shift` 收缩至 `>= 6`（64 B） | `compressedKlass.cpp:239-289` |
 
-在 `CompressedKlassPointers::initialize()` 中[[11]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/oops/compressedKlass.cpp)，紧凑头不强求 Zero-Based，直接固定 `_base = addr`（Klass Range 起点），再从 `max_shift = 10` 向下寻找仍满足 $`2^{22 + s} \ge \text{len}`$ 且不小于缓存行对数 `log2(64) = 6` 的最小位移：类空间 + CDS ≤ 256 MiB 时取 `shift = 6`（64 B 对齐）；默认 1 GiB 类空间时取 `shift = 8`（256 B 对齐）；4 GiB 上限时取 `shift = 10`（1 KiB 对齐）。同时通过 `establish_protection_zone()` 在起点映射 `MEM_PROT_NONE` 保护页，杜绝偏移 0 处编出非法的 `narrowKlass == 0`[[11]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/oops/compressedKlass.cpp)。开启 CDS / AOT Cache 时，运行时改调 `initialize_for_given_encoding()` 精确复现归档期的 `base` 与 `shift`。常规微服务加载类数多在数千至数万，距离 419 万尚有两个数量级裕度；仅对动态生成数百万未卸载类的特殊平台，才需显式回退 `-XX:-UseCompactObjectHeaders`[[19]](https://openjdk.org/jeps/534)。
+在 `CompressedKlassPointers::initialize()` 中[[11]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/oops/compressedKlass.cpp)，紧凑头不强求 Zero-Based，直接固定 `_base = addr`（Klass Range 起点），再从 `max_shift = 10` 向下递减，循环条件为 `nth_bit(22 + s - 1) > len` 且 `s > log2(64)`（严格大于 `len` 而非大于等于）：因此类空间 + CDS < 256 MiB 时取 `shift = 6`（64 B 对齐），恰好 256 MiB 时取 `shift = 7`（128 B 对齐），默认 1 GiB 类空间时取 `shift = 9`（512 B 对齐），2 GiB 至 4 GiB 上限时取 `shift = 10`（1 KiB 对齐）。同时通过 `establish_protection_zone()` 在起点映射 `MEM_PROT_NONE` 保护页，杜绝偏移 0 处编出非法的 `narrowKlass == 0`[[11]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/oops/compressedKlass.cpp)。开启 CDS / AOT Cache 时，运行时改调 `initialize_for_given_encoding()` 精确复现归档期的 `base` 与 `shift`。常规微服务加载类数多在数千至数万，距离 419 万尚有两个数量级裕度；仅对动态生成数百万未卸载类的特殊平台，才需显式回退 `-XX:-UseCompactObjectHeaders`[[19]](https://openjdk.org/jeps/534)。
 
 ---
 
@@ -206,7 +206,7 @@ $$
 4. **Best-Fit 空洞填充**：`FieldLayout::add()` 反向扫描现有 `EMPTY` 块寻找满足尺寸与对齐的最小缝隙（例如 12 B 头下首字段为 `long` 留出的 12..15 B `klass_gap` 会被后续 `int`/`byte` 回填）。
 5. **`@Contended` 隔离与 8 B 尾部对齐**：对 `@Contended` 组前后插 `ContendedPaddingWidth`（默认 128 B）填充块；末尾经 `align_object_size()` 向上对齐至 `ObjectAlignmentInBytes`（8 B）倍数。
 
-正因最后一步按 8 B 取整，去掉对象头后载荷长 $`L`$ 满足 $`L \bmod 8 \in \{1..4\}`$（或 $`L=0`$）的类在 COH 下直接跨阶梯省 8 B，其余则省 0 B。下表由 `calc/01.py` 逐字节复算：
+正因最后一步按 8 B 取整，在无额外内部对齐空洞时，去掉对象头后净载荷长 $`L`$ 满足 $`L \bmod 8 \in \{0, 5, 6, 7\}`$ 的类在 COH 下直接跨阶梯省 8 B，而 $`L \bmod 8 \in \{1, 2, 3, 4\}`$ 的类省 0 B。下表由 `calc/01.py` 逐字节复算：
 
 | 典型类 / 结构 | 前 JDK 27 宽头宽引用（16 B+8 B） | JDK 27 大堆（12 B+8 B） | JDK 27 传统头（-COH, 12 B+4 B） | JDK 27 默认（+COH, 8 B+4 B） | COH vs 12 B+4 B |
 |---|---|---|---|---|---|
@@ -353,7 +353,7 @@ JEP 519/534 公布的官方基准显示：SPECjbb2015 减少 22% 堆空间占用
 
 - **一手出处**：OpenJDK 官方 PR `#30775`（及合入 PR `#30873`）— *8380060: C2: Wrong execution with COH and arraycopy*（2026-04，影响 JDK 25，修复于 JDK 27 b20）[[29]](https://github.com/openjdk/jdk/pull/30775)。
 - **现象与根因**：开启 `-XX:+UseCompactObjectHeaders` 运行数小时后，一个返回 URL 安全编码字符串的函数在方法晋升至 Tier-4 C2 编译后突然输出前 4 个字节全为零（`0x00`）的损坏 `byte[]`；关闭紧凑头或 `-XX:DisableIntrinsic=_arraycopy` 后恢复正常，循环复现脚本 20 次迭代内即稳定触发[[29]](https://github.com/openjdk/jdk/pull/30775)。根因穿透对象头直达 C2 内存图：紧凑头使 `arrayOopDesc::base_offset_in_bytes(T_BYTE)` 从 16 B 变为非 8 B 对齐的 12 B[[6]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/oops/arrayOop.hpp)，C2 的 `generate_block_arraycopy` 为了对齐后续 8 B `long` 批量拷贝，进入传统 16 B 偏移下从未走过的冷门路径——先以 typed memory slice 发射一对 32 位 `LoadI`/`StoreI` 拷贝偏移 12..15 B。但源数组此前由 clone 优化的 `Arrays.copyOfRange` 通过 raw memory slice 写入初始化，typed memory slice 未记录该写入，导致 IGVN 误把 `LoadI` 常量折叠为零，静默清零目标数组前 4 字节[[29]](https://github.com/openjdk/jdk/pull/30775)。
-- **修复与警示**：OpenJDK 修复了 clone `ArrayCopyNode` 的全切片更新及逃逸分析中 `get_alias_index()` 对新 `NarrowMemProjNode` 的注册（早于 `jdk-27.0.1.1-ga` 合入）[[29]](https://github.com/openjdk/jdk/pull/30775)。同时提醒所有迁移团队：JDK 25 开 COH 需核对回移补丁，并全量审计第三方库中用 `Unsafe` 硬编码 16 B 数组偏移的代码。
+- **修复与警示**：OpenJDK 放弃了 PR `#30775` 修改 clone `ArrayCopyNode` 更新全切片的初版方案，改为在 PR `#30873` 中移除了逃逸分析 `ConnectionGraph::split_unique_types` 里包裹 `get_alias_index()` 的 `DEBUG_ONLY` 宏，确保产品构建中为新增 `NarrowMemProjNode` 分配独立别名索引（早于 `jdk-27.0.1.1-ga` 合入）[[29]](https://github.com/openjdk/jdk/pull/30775)。同时提醒所有迁移团队：JDK 25 开 COH 需核对回移补丁，并全量审计第三方库中用 `Unsafe` 硬编码 16 B 数组偏移的代码。
 
 ![三起公开事故的底层机制根因与源码级修复对照](assets/01-oop-klass-compact-headers/fig-09.svg)
 

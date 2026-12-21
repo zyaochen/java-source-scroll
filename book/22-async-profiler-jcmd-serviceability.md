@@ -67,7 +67,7 @@ Linux/BSD 下的 Dynamic Attach 基于本地 Unix Domain Socket `/tmp/.java_pid<
 1. **提取内层命名空间 PID（`NSpid`）**：读取 `/proc/<pid>/status` 的 `NSpid:` 末列，将宿主机 PID（如 17734）映射为容器内 JVM 自身看到的 `ns_pid`（如 1），防止触发文件名不匹配[[28]](https://github.com/openjdk/jdk/pull/19055)。
 2. **定位目标 `/tmp` 路径**：检测 `/proc/<pid>/root/tmp` 是否可写或与本机 `/tmp` 指向同一挂载点，在目标工作目录或目标 `/tmp` 下创建空文件 `.attach_pid<ns_pid>`。
 3. **信号掩码预检与发送 `SIGQUIT`**：解析 `/proc/<pid>/status` 的 `SigIgn` 与 `SigCgt` 位图，确认 `SIGQUIT` 位（`0b100`）满足「未忽略且已捕获（`!quitIgn && quitCgt`）」才发送 `SIGQUIT`，避免误杀非 JVM 进程或尚未安装信号处理器的进程。
-4. **等差退避轮询与二次唤醒**：以 100 ms 步长递增休眠（100、200、……、1,400 ms），默认超时 10,000 ms；第 10 轮累计 5,500 ms 越过超时中点时重发第二次 `SIGQUIT`，至第 14 轮累计 10,500 ms 仍未见套接字则抛出 `AttachNotSupportedException`。
+4. **等差退避轮询与过半重试唤醒**：以 100 ms 步长递增休眠（100、200、……、1,400 ms），默认超时 10,000 ms；从第 10 轮累计 5,500 ms 越过超时中点起，若套接字仍未出现则每轮重试发送 `SIGQUIT`（同时核验进程信号态），至第 14 轮累计 10,500 ms 仍未见套接字则抛出 `AttachNotSupportedException`。
 
 目标 JVM 收到 `SIGQUIT`（内部映射为 `SIGBREAK`）后，`os.cpp` 中的 `Signal Dispatcher` 用 CAS 将状态由 `AL_NOT_INITIALIZED` 切至 `AL_INITIALIZING` 并调用 `AttachListener::is_init_trigger()`[[3]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/runtime/os.cpp)。该函数依次 `stat` 当前工作目录与 `/tmp` 下的 `.attach_pid<pid>`，校验属主 `st_uid` 匹配当前 `geteuid()` 或为 `root`。通过后，`PosixAttachListener::init()` 先 `bind("/tmp/.java_pid<pid>.tmp")`，依次完成 `listen(listener, 5)`、`chmod(0600)` 与 `chown(geteuid(), getegid())`，最后 `rename()` 为 `/tmp/.java_pid<pid>` 原子发布。客户端 `connect()` 时，Linux 服务端调用 `getsockopt(s, SOL_SOCKET, SO_PEERCRED, ...)` 直接由内核验明对端 `uid`/`gid` 匹配或为 `root` 才受理请求。若运行期间 `/tmp/.java_pid<pid>` 被意外删除，下一次 `SIGQUIT` 会触发 `os.cpp` 的 `check_socket_file()` 分支，关闭旧监听描述符并重建套接字自愈。
 
@@ -81,14 +81,14 @@ Linux/BSD 下的 Dynamic Attach 基于本地 Unix Domain Socket `/tmp/.java_pid<
 
 | 停顿等级 | 代表 `jcmd` 命令（OpenJDK 27 源码实核） | 底层同步原语 | 生产耗时与主要副作用 |
 |---|---|---|---|
-| L0 零停顿轻读 | `VM.flags`、`VM.uptime`、`VM.info`、`VM.native_memory`、`VM.system_map`、`System.trim_native_heap`、`JFR.check`、`Compiler.perfmap` | 无全局 STW；读原子快照、`/proc/self/maps` 或轻量局部锁 | 微秒至数毫秒；允许自动化巡检与秒级 NMT 基线 diff[[5]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/services/diagnosticCommand.cpp) |
+| L0 零停顿轻读 | `VM.flags`、`VM.uptime`、`VM.info`、`VM.native_memory`、`System.map`、`System.trim_native_heap`、`JFR.check`、`Compiler.perfmap` | 无全局 STW；读原子快照、`/proc/self/maps` 或轻量局部锁 | 微秒至数毫秒；允许自动化巡检与秒级 NMT 基线 diff[[5]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/services/diagnosticCommand.cpp) |
 | L1 局部锁或单线程握手 | `Thread.dump_to_file -format=json <file>`、`Compiler.CodeHeap_Analytics`、`Thread.vthread_scheduler`、`Thread.vthread_pollers` | 逐线程 `Handshake::execute`，或聚合期持 `CodeCache_lock` + `Compile_lock` | 毫秒至数秒；`CodeHeap_Analytics` 持锁暂阻新 JIT 安装[[9]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/code/codeHeapState.cpp)，`Thread.dump_to_file -` 截断于 16,000 B[[8]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/java.base/share/classes/jdk/internal/vm/ThreadDumper.java) |
 | L2 短全局安全点 | `Thread.print`、`VM.classes`、`VM.class_hierarchy`、`GC.class_histogram -all`、`Compiler.queue` | `VMThread::execute` 全局 Safepoint（`VM_PrintThreads` / `VM_GC_HeapInspection`） | 数十毫秒至数秒；`Thread.print` 漏未挂载虚拟线程；`GC.class_histogram` 省略 `-all` 升级至 L3 Full GC |
 | L3 Full GC 与长 STW | `GC.heap_dump <file>`（默认）、`GC.class_histogram`（默认）、`GC.run` | 先同步 Full GC，再进 `VM_HeapDumper` 安全点分段写盘 | 数秒至数十秒（64 GiB 堆 32T 约 20.923 s STW），非压缩占 2 倍磁盘峰值，需摘流配 `-gz=1`[[6]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/services/heapDumper.cpp) |
 
 ![高频jcmd命令按停顿与锁域分四级管控](assets/22-async-profiler-jcmd-serviceability/fig-03.svg)
 
-两个线上高发误区需重点提防：第一，`GC.class_histogram` 与 `GC.heap_dump` 默认 `_all = false`（仅存活对象），省略 `-all` 会强制发起 Full GC，哪怕运行分代 ZGC/Shenandoah 也会在 `doit_prologue()` 同步触发整轮 GC；第二，`Compiler.CodeHeap_Analytics` 的 `aggregate` 阶段全程持 `CodeCache_lock` 与 `Compile_lock`，在刚扩容冷启动的密集编译期调用会堵住编译器线程。相对地，Linux 专属的 `VM.system_map`（将 `/proc/self/maps` 与 NMT 标签对齐）、`System.trim_native_heap`（调 `malloc_trim(0)` 归还空闲 glibc 页）与 `Compiler.perfmap`（写 `/tmp/perf-<pid>.map`）均属 L0 轻读，配合 JVM-21 排查堆外 RSS 膨胀尤为高效。
+两个线上高发误区需重点提防：第一，`GC.class_histogram` 与 `GC.heap_dump` 默认 `_all = false`（仅存活对象），省略 `-all` 会强制发起 Full GC，哪怕运行分代 ZGC/Shenandoah 也会在 `doit_prologue()` 同步触发整轮 GC；第二，`Compiler.CodeHeap_Analytics` 的 `aggregate` 阶段全程持 `CodeCache_lock` 与 `Compile_lock`，在刚扩容冷启动的密集编译期调用会堵住编译器线程。相对地，`System.map`（支持 Linux/Windows/macOS，Linux 下将 `/proc/self/maps` 与 NMT 标签对齐）以及 Linux 专属的 `System.trim_native_heap`（调 `malloc_trim(0)` 归还空闲 glibc 页）与 `Compiler.perfmap`（写 `/tmp/perf-<pid>.map`）均属 L0 轻读，配合 JVM-21 排查堆外 RSS 膨胀尤为高效。
 
 ### 1.4 JVMTI 45 项能力分组与 JEP 451 动态代理门禁
 
@@ -277,7 +277,7 @@ OpenJDK 可观测性的演进主线围绕三次减负展开：用 Handshake 与�
 
 1. **CPU 冲高或 P99 毛刺**：先跑 60 秒 `asprof -e cpu -i 10ms --wall 200ms --lock 10us -f prof.jfr <pid>`（无权自动退 `ctimer`）或读常驻 JFR，区分真 CPU 忙与锁/I/O 等待；若热点落在编译线程或解释帧，再补 L1 级 `Compiler.CodeHeap_Analytics`。
 2. **Java 堆水位持续爬升**：首选零 STW 的 `asprof --alloc 512k --live -d 60 -f alloc.jfr <pid>` 锁定分配与存活热点；确需精确引用链时，先摘流并确认磁盘余量 ≥ 2.2 倍压缩预估值，再执行 `jcmd <pid> GC.heap_dump -gz=1`。
-3. **堆稳但 RSS 持续攀升**：先跑 L0 级 `VM.native_memory baseline/diff` 与 `VM.system_map` 对照匿名页归属；glibc 碎片试 `System.trim_native_heap`，Native/JNI 泄漏挂 `asprof -e nativemem --leak`。
+3. **堆稳但 RSS 持续攀升**：先跑 L0 级 `VM.native_memory baseline/diff` 与 `System.map` 对照匿名页归属；glibc 碎片试 `System.trim_native_heap`，Native/JNI 泄漏挂 `asprof -e nativemem --leak`。
 4. **吞吐归零或虚拟线程卡死**：弃用仅印平台线程的 `Thread.print`，直接落盘执行 `jcmd <pid> Thread.dump_to_file -format=json /data/td.json`，聚合 `parkBlockerOwner` 与 `blockedOn`，必要时补查 `Thread.vthread_pollers` 与 `Thread.vthread_scheduler`。
 
 ![线上异常症状到最小停顿诊断工具路由决策树](assets/22-async-profiler-jcmd-serviceability/fig-08.svg)
@@ -343,7 +343,7 @@ Serviceability 链路平时静默，一旦存在缺陷就会在应急取证瞬�
 
 - **本书相邻篇**：
   - [JVM-20｜观测、剖析与生产排障｜JFR 零开销事件引擎、协作式采样与 CPU-Time Profiling](./20-jfr-cooperative-cpu-sampling.md)：深入 JEP 518 协作采样与 JEP 509 Linux CPU 定时器的 HotSpot 实现。
-  - [JVM-21｜观测、剖析与生产排障｜NMT 原生内存追踪、容器 cgroup 适配、八类 OOM 与 hs_err 崩溃分析](./21-nmt-oom-hs-err-container-limits.md)：结合 `VM.native_memory`、`VM.system_map` 与 `nativemem` 火焰图排查堆外与容器 OOM。
+  - [JVM-21｜观测、剖析与生产排障｜NMT 原生内存追踪、容器 cgroup 适配、八类 OOM 与 hs_err 崩溃分析](./21-nmt-oom-hs-err-container-limits.md)：结合 `VM.native_memory`、`System.map` 与 `nativemem` 火焰图排查堆外与容器 OOM。
   - [JVM-13｜内存布局、Safepoint 与垃圾回收｜TLAB 指针碰撞、TTSP 停顿根因与线程局部 Handshake](./13-tlab-allocation-safepoint-handshake.md)：理解安全点偏差与局部握手的底层原语。
   - [JVM-12｜内存模型、锁与虚拟线程｜Virtual Threads、Continuation 冻结/解冻与 synchronized 无 Pinning 演进](./12-virtual-threads-continuations-pinning.md)：理解未挂载虚拟线程 `stackChunkOop` 与 `ThreadContainers` 树。
   - [JVM-06｜解释执行与分层 JIT｜分层编译五级状态机、MethodData 剖析与 CodeCache 治理](./06-tiered-compilation-c1-profiling.md)：对应 `Compiler.CodeHeap_Analytics` 与 `evol_method` 依赖机制。

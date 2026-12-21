@@ -1,8 +1,8 @@
 {
   "type": "state_machine",
-  "title": "虚拟线程以十八态流转解耦挂载执行与卸载等待",
+  "title": "虚拟线程以二十态流转解耦挂载执行与卸载等待",
   "subtitle": "OpenJDK 27 VirtualThread.java 将 park、synchronized 阻塞、Object.wait 与 Pinning 拆分独立过渡态与卸载态",
-  "badge": "18 态状态机",
+  "badge": "20 态状态机",
   "width": 1280,
   "row_height": 150,
   "states": [

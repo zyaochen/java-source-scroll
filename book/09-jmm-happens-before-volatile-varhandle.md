@@ -85,7 +85,7 @@ if (field->is_final() || field->is_stable()) {
 
 ```cpp
 // src/hotspot/share/opto/parse1.cpp:1038-1052 (OpenJDK 27)
-if (method()->is_initializer() &&
+if (method()->is_object_initializer() &&
     (wrote_final() || wrote_stable() ||
      (AlwaysSafeConstructors && wrote_fields()) ||
      (support_IRIW_for_not_multiple_copy_atomic_cpu && wrote_volatile()))) {
@@ -235,8 +235,8 @@ bool unnecessary_volatile(const Node *n) {
 
 - **配对读消除**：`MO_SEQ_CST`/`MO_ACQUIRE` 加载选中 `ldar`（约 2.5 ns），尾随带 `trailing_load` 标记的 `MemBarAcquire` 命中 `unnecessary_acquire` 降为 0 字节。
 - **配对写消除**：`MO_SEQ_CST` 写选中 `stlr`（约 2.5 ns），前后配对的 `MemBarRelease` 与 `MemBarVolatile` 分别命中 `unnecessary_release` 与 `unnecessary_volatile` 双双消去。
-- **独立 `dmb` 与 `AlwaysMergeDMB`**：独立 `membar_release` 连续发射 `StoreStore` 与 `LoadStore`。`src/hotspot/cpu/aarch64/macroAssembler_aarch64.cpp` 第 2651–2677 行检查前一条指令：当诊断开关 `AlwaysMergeDMB=true`（OpenJDK 27 默认开启）时按位或合并为单条 `dmb ish`；若显式关闭 `AlwaysMergeDMB`，则避免把 `DMB ST + DMB LD` 意外升级为含 `StoreLoad` 语义的全屏障[[6]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/cpu/aarch64/macroAssembler_aarch64.cpp)。
-- **LSE 原子演进**：ARMv8.0 走 `ldaxr` + `stlxr` 独占循环；ARMv8.1+ 经运行时探测激活 `UseLSE=true` 后发射单条 `casal` / `ldaddal`。当无返回值原子加把结果丢向零寄存器 `wzr`/`xzr` 时，ARM 架构允许弱化 Acquire 序——`JDK-8398834` 正是补齐了这一无返回值退化缺口。
+- **独立 `dmb` 与 `AlwaysMergeDMB`**：独立 `membar_release` 连续发射 `StoreStore` 与 `LoadStore`。`src/hotspot/cpu/aarch64/macroAssembler_aarch64.cpp` 第 2651–2677 行检查前一条指令：诊断开关 `AlwaysMergeDMB` 在 `globals_aarch64.hpp` 初始值为 `true`（按位或合并为单条 `dmb ish`），但在 `vm_version_aarch64.cpp` 中针对 Ampere-1/1A/1B 与 ARM Neoverse N1/V1/N2/V2/N3/V3/V3AE 等主流服务器芯片默认覆盖为 `false`，以避免把 `DMB ST + DMB LD` 意外升级为含 `StoreLoad` 语义的全屏障[[6]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/cpu/aarch64/macroAssembler_aarch64.cpp)。
+- **LSE 原子演进**：ARMv8.0 走 `ldaxr` + `stlxr` 独占循环；ARMv8.1+ 经运行时探测激活 `UseLSE=true` 后发射单条 `casal` / `ldaddal`。当无返回值原子加把结果丢向零寄存器 `wzr`/`xzr` 时，ARM 架构允许弱化 Acquire 序——OpenJDK 正在通过 `JDK-8398834`（PR `#34182`，截至 2026 年 12 月仍在评审中、尚未合入）补齐这一无返回值退化缺口。
 
 ![x86 强存储序与 ARM64 弱序的屏障映射差异](assets/09-jmm-happens-before-volatile-varhandle/fig-04.svg)
 
@@ -386,7 +386,7 @@ C2 在两处意外移除了 Acquire 屏障：
 1. **解析期折叠误丢屏障**：`GraphKit::access_load_at` 将折叠成常量的加载连同屏障一起丢弃，未区分真常量与「前序刚写常量的有序内存读」。
 2. **IGVN 消读后 `trailing_load` 悬空**：IGVN 删掉死读或可折叠 Acquire 加载时，尾随 `MemBarAcquire` 仍保留 `trailing_load` 标记。AArch64 `unnecessary_acquire()` 见标志为真误判前方有 `ldar` 兜底，将其消为空编码——`ldar` 与 `dmb ishld` 双双归零；若折叠指向非逃逸加载，逃逸分析还可能误删原屏障。
 
-因 x86 TSO 硬件天然保读序，该缺陷在 x86 潜伏而在 ARM64 爆发。PR `#33845` 通过收紧有序加载折叠、移除加载时剥离 `trailing_load` 以保留 `dmb ishld` 修复了该缝隙。
+因 x86 TSO 硬件天然保读序，该缺陷在 x86 潜伏而在 ARM64 爆发。PR `#33845`（截至 2026 年 12 月仍在评审中、尚未合入主线）提出通过收紧有序加载折叠、在移除或折叠加载时将尾随屏障转为独立屏障并剥离 `trailing_load` 以保留 `dmb ishld` 来填补该缝隙。
 
 ### 5.2 【公开事故】OpenJDK Shenandoah（JDK-8386992）与 Netty（#14757）：热原子写与只读 `final` 同行引发伪共享翻倍延迟
 
@@ -451,7 +451,7 @@ C2 在两处意外移除了 Acquire 屏障：
 - [ ] **排查只读 `final` 字段伪共享污染**：采集 `perf c2c record -F 60000 -a -- sleep 30 && perf c2c report --stdio` 或 JMH `-prof perfasm`；当 `HITM` 远端命中超 5% 或单条普通 `mov` 读指令占采样超 15%（参考 Netty `#14757` 35.75%）时，将只读引用与热写字段拆离或隔开 128 B。
 - [ ] **监控阶梯加压 IPC 与跨核 LLC 失效率**：4→8→16 核加压执行 `perf stat -e cycles,instructions,L1-dcache-load-misses,LLC-load-misses -p <pid> -- sleep 15`；若核数翻倍吞吐增幅低于 20% 且 IPC 低于 0.5、`LLC-load-misses` 翻倍，优先将共享 `AtomicLong` 切换为 `LongAdder` 复测。
 - [ ] **建立 ARM64 `jcstress` 并发门禁**：自研无锁队列、双缓冲发布器与状态机迁往 ARM64 前在目标宿主机跑 `java -jar jcstress-tests.jar -v`；门槛为 `FORBIDDEN` 等于 0，所有 `ACCEPTABLE_INTERESTING` 须对照 JLS §17 复核业务不变式。
-- [ ] **巡检 ARM64 汇编 `ldar`/`stlr` 融合与 LSE 开关**：执行 `jcmd <pid> VM.flags` 核实 `UseLSE=true`（ARMv8.1+）与 `AlwaysMergeDMB=true`，并用 `-XX:CompileCommand=print,*HotClass::hotMethod` 抽查；若热路径出现多余 `dmb ish` 或退化回 `ldaxr`/`stlxr`，排查冗余 `fullFence()` 与容器 CPU 特性掩码。
+- [ ] **巡检 ARM64 汇编 `ldar`/`stlr` 融合与 LSE 开关**：执行 `jcmd <pid> VM.flags` 核实 `UseLSE=true`（ARMv8.1+）并确认 `AlwaysMergeDMB` 符合宿主机芯片默认策略（ARM Neoverse N1–V3 与 Ampere-1 机型默认 `false`），并用 `-XX:CompileCommand=print,*HotClass::hotMethod` 抽查；若热路径出现多余 `dmb ish` 或退化回 `ldaxr`/`stlxr`，排查冗余 `fullFence()` 与容器 CPU 特性掩码。
 - [ ] **核查 AArch64 死读与无结果原子指令补丁基线**：升级 OpenJDK 27/28 前确认构建含 `JDK-8394913` 与 `JDK-8398834` 修复；在未含补丁的 ARM64 构建上，停用「丢弃返回值的 `volatile` 读或无返回值原子加」充当 Acquire 屏障，改用显式 `VarHandle.acquireFence()`。
 - [ ] **扫描对象安全发布与构造器 `this` 逃逸**：静态审计构造器内 `this` 是否传入线程池、注册监听器或发布至共享容器，核查非 `final` 字段是否经同步边发布；非安全发布告警门槛为 0，不依赖实验开关 `-XX:+AlwaysSafeConstructors`。
 - [ ] **排查 `volatile` 数组引用的元素语义误区**：评审检索 `volatile .*\[` 声明；多线程修改数组元素统一改用 `MethodHandles.arrayElementVarHandle(T[].class)` 或 `AtomicReferenceArray`，不把外层引用修饰符误当成元素内存屏障。

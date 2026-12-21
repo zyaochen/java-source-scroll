@@ -1,7 +1,7 @@
 {
   "type": "state_machine",
   "title": "转移失败到并行FullGC的退化链与区域钉住分流路径",
-  "subtitle": "OpenJDK 27 区分区域钉住与目标空间耗尽：钉住原地保留重试，空间耗尽则逐级升级至四阶段并行 Full GC",
+  "subtitle": "OpenJDK 27 区分区域钉住与目标空间耗尽：钉住原地保留重试，空间耗尽则逐级升级至五阶段并行 Full GC",
   "badge": "退化状态机",
   "width": 1160,
   "row_height": 175,

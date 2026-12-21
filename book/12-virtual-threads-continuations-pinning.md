@@ -1,8 +1,8 @@
 # JVM-12｜内存模型、锁与虚拟线程｜Virtual Threads、Continuation 冻结/解冻与 synchronized 无 Pinning 演进
 
-> **一句话**：OpenJDK 27 把并发规模瓶颈从内核线程表移回 Java 堆——`VirtualThread` 以十八态状态机与 FIFO `ForkJoinPool` 载体完成 M:N 调度，`Continuation` 在 100–150 ns 摊销预算内把栈帧与 8 槽 `LockStack` 冻结至堆上 `StackChunk` 并借返回屏障懒解冻，JEP 491 改以 64 位虚拟线程编号 `tid` 持有 `ObjectMonitor` 解除 `synchronized` Pinning，JDK 26/27 再放行常见字节码类初始化等待抢占并以 JEP 506 `ScopedValue` 收口 `ThreadLocal` 膨胀。
+> **一句话**：OpenJDK 27 把并发规模瓶颈从内核线程表移回 Java 堆——`VirtualThread` 以二十态状态机与 FIFO `ForkJoinPool` 载体完成 M:N 调度，`Continuation` 在 100–150 ns 摊销预算内把栈帧与 8 槽 `LockStack` 冻结至堆上 `StackChunk` 并借返回屏障懒解冻，JEP 491 改以 64 位虚拟线程编号 `tid` 持有 `ObjectMonitor` 解除 `synchronized` Pinning，JDK 26/27 再放行常见字节码类初始化等待抢占并以 JEP 506 `ScopedValue` 收口 `ThreadLocal` 膨胀。
 >
-> 🎯 **这篇文档解决什么问题**：基于 OpenJDK 27（`jdk-27.0.1.1-ga`）源码回答五个线上问题：十八态 `VirtualThread` 与 `StackChunk` 如何将单线程压至 1,344 B；`continuationFreezeThaw.cpp` 如何借快慢路径与 `cont_returnBarrier` 实现百纳秒冻结与懒解冻；JEP 491 如何重写 `ObjectMonitor` 消除 `synchronized` Pinning 及 JDK 27 残留 `<clinit>` / JNI 红线；`ThreadLocal` 与 `ScopedValue` 的成本差；以及三起公开事故、网关算例与 12 条 Runbook。
+> 🎯 **这篇文档解决什么问题**：基于 OpenJDK 27（`jdk-27.0.1.1-ga`）源码回答五个线上问题：二十态 `VirtualThread` 与 `StackChunk` 如何将单线程压至 1,344 B；`continuationFreezeThaw.cpp` 如何借快慢路径与 `cont_returnBarrier` 实现百纳秒冻结与懒解冻；JEP 491 如何重写 `ObjectMonitor` 消除 `synchronized` Pinning 及 JDK 27 残留 `<clinit>` / JNI 红线；`ThreadLocal` 与 `ScopedValue` 的成本差；以及三起公开事故、网关算例与 12 条 Runbook。
 >
 > 使用方式：按结构、时序、成本、演进四维展开，核对 OpenJDK 27（`jdk-27.0.1.1-ga`）并配 `calc/12.py`；公开资料核对于 2026 年 12 月。
 
@@ -14,13 +14,13 @@
 - **结论 4（`ThreadLocal` 随百万并发膨胀，`ScopedValue` 压缩 131 倍）**：4 个典型局部槽（18,920 B）在 100 万并发下耗 17.62 GiB 堆；JDK 25 `ScopedValue`（JEP 506）以不可变 `Snapshot`/`Carrier` 链与默认 16 槽（144 B）缓存压至 137.33 MiB（压缩 131.39 倍）[[19]](https://openjdk.org/jeps/506)，配 `-Djdk.preserveScopedValueCache=false` 挂起缓存归零。
 - **结论 5（三起公开事故覆盖载体死锁、定时 `wait` 卡死与 `ThreadLocal` 池化失灵）**：HikariCP `#2293` 暴露 JDK 21 下同步块叠非公平锁耗尽 10/10 载体死锁；`JDK-8373120` 修复 JEP 491 连续定时 `wait` 跨载体踩态致永久 `BLOCKED`；Jackson `#919`/`#1266` 揭示短命虚拟线程下 `ThreadLocal` 零复用并迁至 `newConcurrentDequePool()`。
 
-全文按结构、时序、成本、演进四维拆解十八态 `VirtualThread`、`StackChunk`、快慢冻结与懒解冻、JEP 491 与 `<clinit>` 抢占、`ScopedValue` 成本模型，以及三起公开事故、网关算例与 12 条 Runbook。
+全文按结构、时序、成本、演进四维拆解二十态 `VirtualThread`、`StackChunk`、快慢冻结与懒解冻、JEP 491 与 `<clinit>` 抢占、`ScopedValue` 成本模型，以及三起公开事故、网关算例与 12 条 Runbook。
 
 ![虚拟线程自 JDK 19 至 JDK 27 逐项卸除载体绑定](assets/12-virtual-threads-continuations-pinning/fig-01.svg)
 
 | 章节 | 回答的线上问题 | 核心机制 | 首选工具 |
 |---|---|---|---|
-| 第 1 章 | 百万虚拟线程为何不撑爆内存，状态与载体如何解耦 | 18 态状态机、FIFO `ForkJoinPool`、`ContinuationEntry`、`StackChunk` | `jcmd Thread.dump_to_file -format=json` |
+| 第 1 章 | 百万虚拟线程为何不撑爆内存，状态与载体如何解耦 | 20 态状态机、FIFO `ForkJoinPool`、`ContinuationEntry`、`StackChunk` | `jcmd Thread.dump_to_file -format=json` |
 | 第 2 章 | 挂起与恢复栈帧如何跑进百纳秒，GC 如何扫堆上栈 | `freeze_fast`/`freeze_slow`、`thaw_fast`、`cont_returnBarrier`、G1 半区上限 | `-Xlog:continuations=debug` / JFR |
 | 第 3 章 | JEP 491 如何去 `synchronized` Pinning，JDK 27 残留哪些红线 | `owner_id_from(vthread)`、`LockStack` 冻结、`unblocker`、`at_klass_init` | `jcmd JFR.view VirtualThreadPinned` |
 | 第 4 章 | `ThreadLocal` 如何诱发 OOM，`ScopedValue` 与载体池如何治 | `ThreadLocalMap`、`ScopedValue.Cache`、`preserveScopedValueCache`、`Semaphore` | JFR / `jcmd GC.class_histogram` |
@@ -29,7 +29,7 @@
 
 ---
 
-## 第 1 章 · 结构与底座：M:N 调度、十八态状态机与堆上 `StackChunk`
+## 第 1 章 · 结构与底座：M:N 调度、二十态状态机与堆上 `StackChunk`
 
 传统平台线程与 OS 内核线程 1:1 绑定。Linux x86-64 每条线程默认预留 1 MiB 虚拟栈（`-Xss1m`），活跃 RSS 常占 64–80 KiB；10 万并发阻塞 RPC 虚拟栈达 97.66 GiB、物理内存 6.87 GiB，极易撞穿 `vm.max_map_count` 或 `pthread_create` 限额。Project Loom（JDK 19 JEP 425 预览、JDK 21 JEP 444 转正至 JDK 27）[[16]](https://openjdk.org/jeps/425) 在 JVM 内核引入一次性受限续体，让 `VirtualThread` 以 M:N 复用载体，阻塞时冻栈进堆，唤醒后跨载体恢复。
 
@@ -60,11 +60,11 @@ private static ForkJoinPool createDefaultScheduler() {
 - **单实例复用与双路投递**：`runContinuation` 构造期缓存免分配；`lazySubmitRunContinuation()` 在当前载体本地队列空时走 `lazySubmit()` 省跨核唤醒，`start()`/`yield()` 走外部队列利窃取，遇 OOME 休眠 100 ms 重试。
 - **定时器直挂与分片**：默认池复用 `pool.schedule()`；自定义 `Executor` 落入 `DelayedTaskSchedulers` 分片（`VirtualThread-unparker`，默认 `max(highestOneBit(ncpus / 4), 1)`，可配 `-Djdk.virtualThreadScheduler.timerQueues`）。
 
-### 1.2 十八态状态机与 `mount()` / `unmount()` 身份切换
+### 1.2 二十态状态机与 `mount()` / `unmount()` 身份切换
 
-`VirtualThread.java:125–153` 以 `volatile int state` 维护 18 个状态（`NEW = 0` .. `TIMED_WAIT = 18` 及 `TERMINATED = 99`），精确隔离执行态、卸载过渡态、卸载稳态、钉死态与就绪态。
+`VirtualThread.java:125–153` 以 `volatile int state` 维护 20 个状态（`NEW = 0` .. `TIMED_WAIT = 18` 共 19 个加 `TERMINATED = 99`），精确隔离执行态、卸载过渡态、卸载稳态、钉死态与就绪态。
 
-![虚拟线程以十八态流转解耦挂载执行与卸载等待](assets/12-virtual-threads-continuations-pinning/fig-02.svg)
+![虚拟线程以二十态流转解耦挂载执行与卸载等待](assets/12-virtual-threads-continuations-pinning/fig-02.svg)
 
 | 状态分组 | 精确常量与枚举值 | 是否挂载载体 | 映射 `Thread.State` | 触发转换动作 |
 |---|---|---|---|---|

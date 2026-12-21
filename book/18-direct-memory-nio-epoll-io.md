@@ -387,7 +387,7 @@ Linux `epoll(7)`[[29]](https://man7.org/linux/man-pages/man7/epoll.7.html) è§„å®
 
 [16] OpenJDK HotSpot. `src/hotspot/share/gc/shared/gc_globals.hpp` (jdk-27.0.1.1-ga) (2026) [https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/gc/shared/gc_globals.hpp](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/gc/shared/gc_globals.hpp)
 
-[17] Maurizio Cimadamore, Jorn Vernee, Per-Ake Minborg. JEP 454: Foreign Function & Memory API (2024) [https://openjdk.org/jeps/454](https://openjdk.org/jeps/454)
+[17] Maurizio Cimadamore. JEP 454: Foreign Function & Memory API (2024) [https://openjdk.org/jeps/454](https://openjdk.org/jeps/454)
 
 [18] Kim Barrett (OpenJDK). JDK-8344332: (bf) Migrate DirectByteBuffer away from jdk.internal.ref.Cleaner (PR #25289) (2025) [https://github.com/openjdk/jdk/pull/25289](https://github.com/openjdk/jdk/pull/25289)
 

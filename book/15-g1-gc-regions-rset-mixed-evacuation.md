@@ -2,7 +2,7 @@
 
 > **一句话**：G1 GC 把 Java 堆切分为等大 `G1HeapRegion`，以「局部拷贝转移 + 五级 `G1CardSet` 记忆集 + SATB 并发标记 + 停顿预测」把大堆回收拆进可控 STW 窗口；OpenJDK 27（`jdk-27.0.1.1-ga`）经 JEP 423/475/522/523 与老年代分组记忆集重构后，已将 x64 写后屏障压至 12 条指令并在全环境取代 Serial GC 成为唯一默认收集器。
 >
-> 🎯 **这篇文档解决什么问题**：直读 OpenJDK 27（`jdk-27.0.1.1-ga`）`src/hotspot/share/gc/g1/` 源码与 x64 汇编，讲清六个核心问题：等大 Region（默认 1–32 MiB、手动最高 512 MiB）划分、`G1BlockOffsetTable` 与 Humongous 碎片；五级 `G1CardSet` 与五区分组共享如何削减 62.5% 原生内存；JEP 522 双卡表与 `Handshake` 切换怎样淘汰 DCQ 与 `StoreLoad`；并发标记七阶段、含引用巨型对象急回收与可中止 Mixed GC 时序；`G1IHOP` 自适应阈值与 Sigmoid 扩缩堆；以及 `Evacuation Failure`（`Allocation` / `Pinned`）到四阶段并行 Full GC 边界与 12 项生产 Runbook。
+> 🎯 **这篇文档解决什么问题**：直读 OpenJDK 27（`jdk-27.0.1.1-ga`）`src/hotspot/share/gc/g1/` 源码与 x64 汇编，讲清六个核心问题：等大 Region（默认 1–32 MiB、手动最高 512 MiB）划分、`G1BlockOffsetTable` 与 Humongous 碎片；五级 `G1CardSet` 与五区分组共享如何削减 62.5% 原生内存；JEP 522 双卡表与 `Handshake` 切换怎样淘汰 DCQ 与 `StoreLoad`；并发标记七阶段、含引用巨型对象急回收与可中止 Mixed GC 时序；`G1IHOP` 自适应阈值与 Sigmoid 扩缩堆；以及 `Evacuation Failure`（`Allocation` / `Pinned`）到五阶段并行 Full GC 边界与 12 项生产 Runbook。
 >
 > 使用方式：全文沿结构、时序、成本、演进四维展开，字段、默认 Flag 与算例均核对 OpenJDK 27 源码并配复算脚本；公开资料核对于 2026 年 12 月。
 
@@ -46,7 +46,7 @@ OpenJDK 27 在 `G1HeapRegionBounds`（`src/hotspot/share/gc/g1/g1HeapRegionBound
 | 64 GiB | 32 MiB | 2,048 | > 16.0 MiB | 65,536 | 25 |
 | 128 GiB | 32 MiB | 4,096 | > 16.0 MiB | 65,536 | 25 |
 
-在 `g1CollectedHeap.hpp` 中，`is_humongous(size_t word_size)` 采用严格大于比较 `word_size > _humongous_object_threshold_in_words`（阈值等于 `GrainWords / 2`）[[13]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/gc/g1/g1CollectedHeap.cpp)。这是因为 TLAB 最大尺寸恰好封顶在 `GrainWords / 2`，严格大于保证 TLAB 自身绝不会被误判为巨型对象，巨型对象也不会混入 TLAB。但在 Java 代码侧，声明长度恰好为 `Region / 2` 的 `byte[]`（如 32 MiB 区下的 `new byte[16 * 1024 * 1024]`）加上 16 B 数组对象头（即便 JDK 27 默认开启紧凑对象头 `UseCompactObjectHeaders=true`，数组仍需 12 B 头部对齐 8 B 后占 16 B）总计 `16 MiB + 16 B`，依然越过红线落入 Humongous 通道。
+在 `g1CollectedHeap.hpp` 中，`is_humongous(size_t word_size)` 采用严格大于比较 `word_size > _humongous_object_threshold_in_words`（阈值等于 `GrainWords / 2`）[[13]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/gc/g1/g1CollectedHeap.cpp)。这是因为 TLAB 最大尺寸恰好封顶在 `GrainWords / 2`，严格大于保证 TLAB 自身绝不会被误判为巨型对象，巨型对象也不会混入 TLAB。但在 Java 代码侧，声明长度恰好为 `Region / 2` 的 `byte[]`（如 32 MiB 区下的 `new byte[16 * 1024 * 1024]`）即便在 JDK 27 默认紧凑对象头 `UseCompactObjectHeaders=true` 下（`byte[]` 数组头为 12 B、元素自偏移 12 起存储，无需先对齐至 16 B），总长 `12 B + 16 MiB` 经对象整体 8 B 尾部对齐后仍占 `16 MiB + 16 B`，依然越过红线落入 Humongous 通道。
 
 每个物理区由 C-Heap 对象 `G1HeapRegion`（`src/hotspot/share/gc/g1/g1HeapRegion.hpp`）独立管理，核心元数据包括[[2]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/gc/g1/g1HeapRegion.hpp)：
 
@@ -249,16 +249,16 @@ $$
 \text{Efficiency}(r) = \frac{\text{reclaimable\_bytes}(r)}{t_{\text{merge\_scan}}(\text{incoming\_refs}(r)) + t_{\text{other}}(1) + t_{\text{copy}}(\text{live\_bytes}(r))}
 $$
 
-而在堆自动扩缩侧，OpenJDK 27 将 G1 默认 `GCTimeRatio` 调至 24（目标 GC CPU 占比 $`1/(1+24) = 4.0\%`$，原 12 对应 7.69%）、`MinHeapFreeRatio`/`MaxHeapFreeRatio` 放宽至 0/100。`g1HeapSizingPolicy.cpp` 围绕 4.0% 设 `G1CPUUsageDeviationPercent = 25%` 容差带，短期超限累计过 `G1CPUUsageExpandThreshold = 4` 触发扩堆（单次上限 20%），长期低谷破 `-G1CPUUsageShrinkThreshold = -8` 触发缩堆（单次上限 50%），并借拐点 1.0、陡度 6.0 的 Logistic Sigmoid 曲线 $`1 / (1 + e^{-6(\delta - 1)})`$ 平滑调制步长，消除锯齿扩缩。
+而在堆自动扩缩侧，OpenJDK 27 将 G1 默认 `GCTimeRatio` 调至 24（目标 GC CPU 占比 $`1/(1+24) = 4.0\%`$，原 12 对应 7.69%）、`MinHeapFreeRatio`/`MaxHeapFreeRatio` 放宽至 0/100。`g1HeapSizingPolicy.cpp` 围绕 4.0% 设 `G1CPUUsageDeviationPercent = 25%` 容差带，短期超限累计过 `G1CPUUsageExpandThreshold = 4` 触发扩堆（基准取 `min(未提交空间 × G1ExpandByPercentOfAvailable(20%), 已提交空间)`，再乘 Sigmoid 缩放因子 `[0.2, 2.0]`，单次最高可达未提交空间的 40%），长期低谷破 `-G1CPUUsageShrinkThreshold = -8` 触发缩堆（单次上限为可回收空闲区的 `G1ShrinkByPercentOfAvailable = 50%`），并借拐点 1.0、陡度 6.0 的 Logistic Sigmoid 曲线 $`1 / (1 + e^{-6(\delta - 1)})`$ 平滑调制步长，消除锯齿扩缩。
 
-### 3.4 `Evacuation Failure`（`Allocation` / `Pinned`）与四阶段并行 Full GC 退化链
+### 3.4 `Evacuation Failure`（`Allocation` / `Pinned`）与五阶段并行 Full GC 退化链
 
 OpenJDK 27 在 `g1YoungCollector.cpp` 日志中将昔日笼统的 `(To-space Exhausted)` 精确拆为两类转移失败：
 
 - **`Evacuation Failure: Pinned`（区域钉住）**：JEP 423 淘汰了全局阻断 GC 的 `GCLocker`；遇 `_pinned_object_count > 0` 的区直接原地保留转 Old，若存活率低于 `G1RetainRegionLiveThresholdPercent = 85%` 则纳入 Retained 候选在后续最多 `G1NumCollectionsKeepPinned = 8` 轮 GC 中趁解钉回收，零全局卡顿。
 - **`Evacuation Failure: Allocation`（目标空间耗尽）**：空闲区枯竭致存活对象原地自转发，停顿尾部追加昂贵的 `RestoreRetainedRegions` 任务（每工作线程按 16 块并行擦除自转发头、重建 BOT）并使年轻代原地转老。
 
-若随后的分配请求依然无解，`G1CollectedHeap::satisfy_failed_allocation()`（`g1CollectedHeap.cpp`）按四级阶梯升级：（1）安全点内重试与 `expand_and_allocate()` 扩堆；（2）常规四阶段并行 Full GC（`G1FullCollector::collect()`，JEP 307：并行 Mark → Prepare 跳过极高活区 → Adjust 修正指针 → Compact 滑动压缩 → Reset 元数据）[[15]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/gc/g1/g1FullCollector.cpp)[[17]](https://openjdk.org/jeps/307)；（3）常规压缩仍缺连续区时，在同一安全点追加最大压缩 Full GC（`maximal_compaction = true`，清空全部 `SoftReference` 并强压所有非钉住区含搬移巨型对象）；（4）仍失败或触及 `UseGCOverheadLimit`（JDK 26 起 G1 原生支持）即抛 `OutOfMemoryError`。
+若随后的分配请求依然无解，`G1CollectedHeap::satisfy_failed_allocation()`（`g1CollectedHeap.cpp`）按四级阶梯升级：（1）安全点内重试与 `expand_and_allocate()` 扩堆；（2）常规五阶段并行 Full GC（`G1FullCollector::collect()`，自 JEP 307 演进：Phase 1 Mark → Phase 2 Prepare 跳过极高活区 → Phase 3 Adjust 修正指针 → Phase 4 Compact 滑动压缩 → Phase 5 Reset 元数据）[[15]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/gc/g1/g1FullCollector.cpp)[[17]](https://openjdk.org/jeps/307)；（3）常规压缩仍缺连续区时，在同一安全点追加最大压缩 Full GC（`maximal_compaction = true`，清空全部 `SoftReference` 并强压所有非钉住区含搬移巨型对象）；（4）仍失败或触及 `UseGCOverheadLimit`（JDK 26 起 G1 原生支持）即抛 `OutOfMemoryError`。
 
 ![转移失败到并行FullGC的退化链与区域钉住分流路径](assets/15-g1-gc-regions-rset-mixed-evacuation/fig-07.svg)
 

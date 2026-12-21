@@ -12,7 +12,7 @@
 - **结论 2（JNI 局部与全局句柄分属两套原生存储，漏删同时威胁堆、C 堆与 Metaspace）**：`jobject` 低 2 位编码三类句柄；每块 `JNIHandleBlock` 存 32 槽占 296 B（glibc 对齐 304 B，合 9.50 B/槽），触及默认 `MaxJNILocalCapacity = 65536` 需 2,048 块（608 KiB）；`NewGlobalRef` 写入 `OopStorage` 成为强根，锚定业务 `ClassLoader` 时锁死 `JNI_OnUnLoad` 致 Metaspace 永久泄漏[[22]](https://github.com/netty/netty/issues/13480)。
 - **结论 3（四类 `Arena` 仅 `ofAuto` 计入 `MaxDirectMemorySize`，`ofShared` 关闭随线程数线性放大）**：`ArenaImpl` 仅对 `ImplicitSession` 预留直接内存配额；`ofConfined` 关闭约 0.05 μs 零握手，而 `ofShared` 经 `ScopedMemoryAccess_closeScope` 发起全局 Handshake 防释放后用，128 线程下每次关闭约 161.6 μs[[17]](https://openjdk.org/jeps/454)。
 - **结论 4（`DowncallLinker` 以 `nep_invoker_blob` 消除 JNI 包装，`critical(true)` 单指令直传堆数组）**：`DowncallLinker` 动态生成 `256 + 16 * num_args` 字节原生桩直排 C ABI 寄存器；开启 `Linker.Option.critical(true)` 后跳过切态、全屏障与安全点轮询，以 1 条 `addptr` 直传堆指针（3.0 GHz 约 13 周期 / 4.33 ns，较标准 JNI 快 4.62 倍）[[9]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/cpu/x86/downcallLinker_x86_64.cpp)。
-- **结论 5（JEP 472 统一 JNI 与 FFM 权限门禁，缺 `--enable-native-access` 诱发容器延迟释放 OOM）**：`Module::ensureNativeAccess` 统一管控 JNI 绑定与 FFM `@Restricted` 方法，OpenJDK 27 默认 `warn`；Netty 4.2.11 在未授权限容器内退回 Cleaner 延迟清理，致 Pod 30 分钟内触发 `exit code 137` OOMKilled[[19]](https://openjdk.org/jeps/472)[[28]](https://github.com/netty/netty/issues/16606)。
+- **结论 5（JEP 472 统一 JNI 与 FFM 权限门禁，缺 `--enable-native-access` 诱发容器延迟释放 OOM）**：`Module::ensureNativeAccess` 统一管控 JNI 绑定与 FFM `@Restricted` 方法，OpenJDK 27 默认 `warn`；Netty 4.2.11 在未授权限容器内退回 Cleaner 延迟清理，致 Pod 重启 30 分钟内 RSS 即超旧版稳态并持续攀升直至触发 `exit code 137` OOMKilled[[19]](https://openjdk.org/jeps/472)[[28]](https://github.com/netty/netty/issues/16606)。
 
 本文沿「结构、时序、成本、演进」四维拆解跨语言边界：先剖开 JNI 状态机与句柄表布局，再追踪临界区在五大收集器中的分化与 `SharedSession` 握手释放时序，随后分析 FFM `Arena`/`DowncallLinker`/`UpcallLinker` 成本与 JEP 472 选型，最后复盘三起公开事故、一组容器算例与 12 条 Runbook 检查项。
 
@@ -300,7 +300,7 @@ public final class FfmBoundaryDemo {
 三份一手记录串联起 `GetPrimitiveArrayCritical` 跨代踩坑与 HotSpot 底层演进：
 
 - **OpenSearch k-NN `#74`（2021）**：社区尝试把向量索引 JNI 中的 `Get<Primitive>ArrayElements` 换成 `GetPrimitiveArrayCritical` 省去拷贝，批量灌入向量时频繁触发 `GCLocker`，致 Netty 分配内存长时间停顿、主从健康检查超时，节点被踢出集群[[24]](https://github.com/opensearch-project/k-NN/issues/74)。
-- **`zstd-jni` `#346`（2025）**：`luben/zstd-jni` 的 `byte[]` 压缩接口将整段压缩计算包裹在 `GetPrimitiveArrayCritical` 内，在 JDK 22（JEP 423）前的 G1 运行时高并发下易触发 `GCLocker` 阻塞与提前 OOM；维护者拒绝增设 C 层 `memcpy`，建议升级至支持 G1 单区钉住的现代 JDK，并于 2026 年推进 FFM 迁移[[25]](https://github.com/luben/zstd-jni/issues/346)。
+- **`zstd-jni` `#346`（2025）**：`luben/zstd-jni` 的 `byte[]` 压缩接口将整段压缩计算包裹在 `GetPrimitiveArrayCritical` 内，在 JDK 22（JEP 423）前的 G1 运行时高并发下易触发 `GCLocker` 阻塞与提前 OOM；维护者在 2026 年 8 月关闭议题时拒绝增设 C 层 `memcpy` 开销，建议追求最佳性能的用户升级至新版 JDK 以受益于 G1 单区钉住[[25]](https://github.com/luben/zstd-jni/issues/346)。
 - **OpenJDK `JDK-8192647`（PR `#23367`）与 `JDK-8352116`（PR `#24407`，2025）**：针对 Serial/Parallel 长期存在的 `Retried waiting for GCLocker too often` 饥饿 OOME，JDK 25 借 PR `#23367` 改写为 Dekker 协议[[26]](https://github.com/openjdk/jdk/pull/23367)；两个月后压测以 2/2,000 复现率暴露 P2 死锁——`GCLocker::block()` 持 `Heap_lock` 等待临界区退出时与 JVMTI 锁序冲突。PR `#24407` 引入独立 `JNICritical_lock` 调整锁序，经 8,000 次迭代验证全绿收口[[5]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/gc/shared/gcLocker.cpp)[[27]](https://github.com/openjdk/jdk/pull/24407)。
 
 ### 5.3 【公开事故】Netty 4.2.11 与 Spring Boot 4：未授原生访问权限退回延迟清理致 Kubernetes OOMKilled（2026）
@@ -395,7 +395,7 @@ public final class FfmBoundaryDemo {
 
 [18] Thomas Schatzl, OpenJDK. JEP 423: Region Pinning for G1 (2024) [https://openjdk.org/jeps/423](https://openjdk.org/jeps/423)
 
-[19] Ron Pressler, Maurizio Cimadamore, OpenJDK. JEP 472: Prepare to Restrict the Use of JNI (2025) [https://openjdk.org/jeps/472](https://openjdk.org/jeps/472)
+[19] Ron Pressler, Alex Buckley, OpenJDK. JEP 472: Prepare to Restrict the Use of JNI (2025) [https://openjdk.org/jeps/472](https://openjdk.org/jeps/472)
 
 [20] Ron Pressler, OpenJDK. JEP 471: Deprecate the Memory-Access Methods in sun.misc.Unsafe for Removal (2024) [https://openjdk.org/jeps/471](https://openjdk.org/jeps/471)
 

@@ -10,7 +10,7 @@
 
 - **结论 1（Shenandoah 2.0 借 2 指令快路径 LRB 加复用 `markWord` 兼容压缩指针与 8 B 紧凑头）**：OpenJDK 27 摒弃每对象 8 B Brooks 字，直接用 CAS 将 64 位转发指针写入 `from-space` 对象头 `markWord`（低 2 位置 marked=11），在默认 `UseCompactObjectHeaders=true` 下追踪 `fwd->mark().klass()` 还原 22 位 `narrowKlass`，并强制 `UseObjectMonitorTable=true` 守护 bit 2 自转发位 `self_fwd`。稳态堆下 x86-64 LRB 快路径仅执行 `testb` 与 `jz` 两条指令。
 - **结论 2（JEP 521 正式转正分代 Shenandoah，但默认模式仍是单代 `satb`）**：经 JEP 404 与 JEP 521，OpenJDK 27 无实验开关即可启用 `-XX:ShenandoahGCMode=generational`。分代模式以双卡表切换、年龄普查与原地晋升（使用率 >30% 且垃圾率 <25%）吸收突发分配，将 32 GiB 堆 4.0 GiB/s 突发的峰值需求从单代 33.20 GiB（缺口 1.20 GiB 退化）压至 17.80 GiB（余量 14.20 GiB）；但默认值仍为 `"satb"`，生产需显式配置。
-- **结论 3（<=32 GiB 低延迟容器里，压缩指针让 Shenandoah 比 ZGC 少占 33–67% 活集）**：OpenJDK 27 分代 ZGC 强制关闭 `UseCompressedOops`（引用 8 B），Shenandoah 保留 4 B 压缩指针。5,000 万个 4 引用 DTO 在 Shenandoah（40 B）占 1,907.3 MiB，在 ZGC（56 B）膨胀至 2,670.3 MiB（+40.0%）；5,000 万个 `HashMap$Node`（24 B 对比 40 B）差距达 66.7%。
+- **结论 3（<=32 GiB 低延迟容器里，压缩指针让 Shenandoah 比 ZGC 少占 25–40% 活集）**：OpenJDK 27 分代 ZGC 强制关闭 `UseCompressedOops`（引用 8 B），Shenandoah 保留 4 B 压缩指针。5,000 万个 4 引用 DTO 在 Shenandoah（40 B）占 1,907.3 MiB，在 ZGC（56 B）膨胀至 2,670.3 MiB（ZGC 相对膨胀 +40.0%，Shenandoah 相对节省 28.6%）；5,000 万个 `HashMap$Node`（24 B 对比 40 B）ZGC 相对膨胀 66.7%，Shenandoah 相对节省 40.0%。
 - **结论 4（Parallel GC 守住 99% 吞吐上限，但紧缩自适应策略易引爆 Full GC）**：Parallel GC 默认 `GCTimeRatio=99`（GC 占比上限 1.00%，对照 JDK 27 G1 默认 `GCTimeRatio=24` 即 4.00%），仅留单卡表写后屏障与 512 KiB 影子块并行压缩，在批算与编译中快于 G1 10–30%；但 Eden 缩容误判（JDK-8377561）或紧缩堆遇大块分配（Keycloak `#29033`）会触发连续 Full GC 风暴。
 - **结论 5（JEP 523 终结容器静默回退 Serial GC，紧凑小堆需显式锁定）**：OpenJDK 27 落实 JEP 523，取消 2 CPU / 1,792 MiB 判定并全环境默认选 G1。Serial GC 原生 `mtGC` 仅占堆 0.33%（512 MiB 堆仅 1.67 MiB），<=2 GiB 紧凑容器需显式 `-XX:+UseSerialGC` 守住 RSS；Epsilon GC（JEP 318）以零屏障充当压测标尺。
 
@@ -29,7 +29,7 @@
 
 ## 第 1 章 · 结构：Shenandoah 对象头转发、十态堆区与 Parallel/Serial/Epsilon 极简布局
 
-并发整理的核心矛盾在于：GC 将活对象从 `from-space` 拷到 `to-space` 期间，业务线程仍在读写，写入旧副本便会丢数据。分代 ZGC 在 64 位指针高位染色并把转发表移出对象；Shenandoah 保持普通指针以兼容 32 位压缩指针，把转发地址编码在对象头 `markWord`，并通过 Load Reference Barrier（LRB）保证所有加载到栈帧与寄存器的引用指向权威 `to-space` 副本。Parallel、Serial 与 Epsilon 则放弃并发移动，把全部空间与指令预算留给极简分代与零读屏障。
+并发整理的核心矛盾在于：GC 将活对象从 `from-space` 拷到 `to-space` 期间，业务线程仍在读写，写入旧副本便会丢数据。分代 ZGC 在 64 位指针低 16 位染色并把转发表移出对象；Shenandoah 保持普通指针以兼容 32 位压缩指针，把转发地址编码在对象头 `markWord`，并通过 Load Reference Barrier（LRB）保证所有加载到栈帧与寄存器的引用指向权威 `to-space` 副本。Parallel、Serial 与 Epsilon 则放弃并发移动，把全部空间与指令预算留给极简分代与零读屏障。
 
 ### 1.1 复用对象头 `markWord` 存转发指针：兼顾 CompressedOops 与 8 B 紧凑对象头
 
@@ -209,7 +209,7 @@ $$
 
 ### 3.2 压缩指针加 8 B 紧凑对象头：<=32 GiB 堆里 Shenandoah 对 ZGC 的内存护城河
 
-OpenJDK 27 五大收集器全支持 8 B 紧凑对象头，但 32 位压缩指针将收集器一分为二：Serial、Parallel、G1 与 Shenandoah 在 <=32 GiB 堆下默认启用 4 B 压缩引用；分代 ZGC 因 64 位指针高位染色而在 `zArguments.cpp` 强制设 `UseCompressedOops=false`，每条引用固定占 8 B。对两类各 5,000 万实例的对象图（8 B 对齐）复算：
+OpenJDK 27 五大收集器全支持 8 B 紧凑对象头，但 32 位压缩指针将收集器一分为二：Serial、Parallel、G1 与 Shenandoah 在 <=32 GiB 堆下默认启用 4 B 压缩引用；分代 ZGC 因 64 位指针低 16 位承载染色元数据而在 `zArguments.cpp` 强制设 `UseCompressedOops=false`，每条引用固定占 8 B。对两类各 5,000 万实例的对象图（8 B 对齐）复算：
 
 | 对象模型（5,000 万实例） | 旧版 12 B 头 + 压缩指针 | OpenJDK 27 Shenandoah（8 B COH + 4 B 引用） | OpenJDK 27 分代 ZGC（8 B COH + 8 B 引用） | ZGC 相对 Shenandoah 膨胀率 |
 |---|---|---|---|---|
@@ -288,7 +288,7 @@ void GCConfig::select_gc_ergonomically() {
 | 离线批处理、Spark/Flink 批算、编译器、ETL | 2–128 GiB | >=4 | 容忍 0.2–3 s | Parallel GC：`-XX:+UseParallelGC` | `GCTimeRatio=99`、零读屏障，吞吐领先 G1 10–30%；紧缩堆防 Full GC |
 | 极致紧凑容器、Sidecar、CLI、Serverless | <=2 GiB | 1–2 | 容忍 50–300 ms | Serial GC：`-XX:+UseSerialGC` | 元数据仅 0.33%（512 MiB 仅 1.67 MiB）；JDK 27 显式覆盖 JEP 523 |
 | 通用 Web API、中台微服务、常规业务节点 | 4–64 GiB | >=2 | 20–200 ms | G1 GC（默认）：`-XX:+UseG1GC -XX:MaxGCPauseMillis=100` | JEP 522 双卡表加 `GCTimeRatio=24` 均衡最优；盯 Humongous 与 RSet |
-| 延迟敏感网关、交易撮合、内存紧张容器 | 4–32 GiB | >=4 | <5–10 ms | 分代 Shenandoah：`-XX:+UseShenandoahGC -XX:ShenandoahGCMode=generational` | 保留 32 位压缩指针，比 ZGC 省 33–67% 活集；留 >=25–30% 空闲防退化 |
+| 延迟敏感网关、交易撮合、内存紧张容器 | 4–32 GiB | >=4 | <5–10 ms | 分代 Shenandoah：`-XX:+UseShenandoahGC -XX:ShenandoahGCMode=generational` | 保留 32 位压缩指针，比 ZGC 省 25–40% 活集（避免 ZGC 33–67% 膨胀）；留 >=25–30% 空闲防退化 |
 | 超大堆低延迟缓存、实时检索、内存充裕核心 | 16 GiB–数 TiB | >=8 | <1–2 ms | 分代 ZGC：`-XX:+UseZGC` | 亚毫秒停顿且无退化悬崖；禁用压缩指针，<=32 GiB 堆核算活集膨胀 |
 | 屏障开销基准压测、极短命一次性计算 | 有界固定 | 任意 | 0 ms | Epsilon GC：`-XX:+UnlockExperimentalVMOptions -XX:+UseEpsilonGC` | 空屏障零停顿，总分配量严格小于 `-Xmx`，触顶即退出 |
 
@@ -305,8 +305,8 @@ void GCConfig::select_gc_ergonomically() {
 ### 5.1 【公开事故】OpenJDK Shenandoah：背靠背 Full GC 无法抛 OOME（JDK-8314935）与分代浮动垃圾误升 Full GC（JDK-8349766）
 
 - **来源与时间**：OpenJDK PR `#15500`（`JDK-8314935`，2023 年 9 月）[[26]](https://github.com/openjdk/jdk/pull/15500)与 PR `#23552`（`JDK-8349766`，2025 年 2 月）[[27]](https://github.com/openjdk/jdk/pull/23552)。
-- **故障现象**：`JDK-8314935` 中 Shenandoah 堆耗尽触发 `Allocation Failure During Evacuation` 升级 Full GC 后，未抛 `OutOfMemoryError` 让探针摘流重启，反而陷入连续 `Pause Degenerated GC (Outside of Cycle)` 与 `Pause Full` 死循环导致进程假死。`JDK-8349766` 中分代 Shenandoah 年轻代并发周期遇突发退化后，因残留浮动垃圾令当次年轻代退化（约 200 ms）被判「bad progress」，立刻升级整堆 Full GC，把 10 GiB 老年代压缩停顿放大至 2 秒以上。
-- **根因与 OpenJDK 27 修复**：PR `#15500` 前，`allocate_memory()` 在 `_progress_last_gc` 清零后仍按 `tries <= ShenandoahFullGCThreshold` 重试唤醒，多线程互相刷新状态而不抛 OOME；修复在 `ShenandoahCollectorPolicy` 引入 `full_gc_count()`，完成一次无进展 Full GC 即退出抛 OOME。PR `#23552` 前，分代模式沿用单代「单次无进展退化即升 Full」策略，忽视了再跑一轮年轻代退化（约 200 ms）即可清掉浮动垃圾；OpenJDK 27 固化为 `CONSECUTIVE_BAD_DEGEN_PROGRESS_THRESHOLD = 2`，连续两次无进展退化才升级 Full GC。
+- **故障现象**：`JDK-8314935` 中 Shenandoah 堆耗尽触发 `Allocation Failure During Evacuation` 升级 Full GC 后，未抛 `OutOfMemoryError` 让探针摘流重启，反而陷入连续 `Pause Degenerated GC (Outside of Cycle)` 与 `Pause Full` 死循环导致进程假死。`JDK-8349766` 中分代 Shenandoah 年轻代并发周期遇突发退化后，因残留浮动垃圾令当次年轻代退化（仅数百毫秒）被判「bad progress」，立刻升级整堆 Full GC，将停顿放大至 2 秒以上（基准五连跑平均每次 15 次 Full GC、最高 55 次）。
+- **根因与 OpenJDK 27 修复**：PR `#15500` 前，`allocate_memory()` 在 `_progress_last_gc` 清零后仍按 `tries <= ShenandoahFullGCThreshold` 重试唤醒，多线程互相刷新状态而不抛 OOME；修复在 `ShenandoahCollectorPolicy` 引入 `full_gc_count()`，完成一次无进展 Full GC 即退出抛 OOME。PR `#23552` 前，分代模式沿用单代「单次无进展退化即升 Full」策略，忽视了再跑一轮年轻代退化（数百毫秒）即可清掉浮动垃圾；OpenJDK 27 固化为 `CONSECUTIVE_BAD_DEGEN_PROGRESS_THRESHOLD = 2`，连续两次无进展退化才升级 Full GC，同基准 Full GC 降至平均 0.4 次、最多 1 次。
 
 ### 5.2 【公开事故】OpenJDK Parallel GC：大对象分配锚定收缩后 Eden 致数千次连续 Full GC 不扩容（JDK-8377561）
 

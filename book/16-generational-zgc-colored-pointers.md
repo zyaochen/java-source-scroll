@@ -306,13 +306,13 @@ Major Collection (Allocation Stall) 116108M(100%)->115148M(99%) 11.699s
 | G1GC | 40 KB | 约 28,000 | 4.0 GB | 年轻代 GC 同步清 `PhantomReference`，有界 |
 | 分代 Shenandoah | 40 KB | 约 44,000 | 5.9 GB | 年轻代 GC 清理引用，有界 |
 
-- **根因与量化拆解**：三层机制叠加形成失控。第一，JNI `NewDirectByteBuffer` 既不计入 `-XX:MaxDirectMemorySize`，也对 NMT 与 `BufferPoolMXBean` 不可见，无法触碰水位触发 `System.gc()`。第二，798,000 个约 100 B 的 Java 包装对象合计仅占 76.10 MiB（4 GiB 堆的 1.86%），却在堆外挂住 31.92 GB（29.73 GiB，放大 400 倍）的 Rust `Vec<u8>` 与 glibc 开销。第三，分代 ZGC 仅在老年代 `ZGenerationOld::collect()` 阶段 4 处理非强引用，Minor GC 一律跳过。在 1.86% 的微弱堆压下，Minor GC 反复清空年轻代却迟迟不触 Major GC，导致堆外 20 s 涨至 37 GB 触发容器 OOMKill。官方随后改为解码完成即同步释放原生缓冲，仅留 `PhantomReference` 兜底。
+- **根因与量化拆解**：三层机制叠加形成失控。第一，JNI `NewDirectByteBuffer` 既不计入 `-XX:MaxDirectMemorySize`，也对 NMT 与 `BufferPoolMXBean` 不可见，无法触碰水位触发 `System.gc()`。第二，798,000 个约 100 B 的 Java 包装对象合计仅占 76.10 MiB（4 GiB 堆的 1.86%），却在堆外挂住 31.92 GB（29.73 GiB，放大 400 倍）的 Rust `Vec<u8>` 与 glibc 开销。第三，分代 ZGC 仅在老年代 `ZGenerationOld::collect()` 阶段 4 处理非强引用，Minor GC 一律跳过。在 1.86% 的微弱堆压下，Minor GC 反复清空年轻代却迟迟不触 Major GC，导致堆外 20 s 涨至 37 GB 触发容器 OOMKill。官方随后在 PR `#7901` 中将超 16 KiB 响应改由 `create_heap_byte_buffer` 拷贝为堆上 `ByteBuffer.wrap(byte[])` 返回，使 Rust 原生缓冲在 JNI 返回前即刻释放，不再依赖 `DirectByteBuffer` 与 `PhantomReference` 异步清理。
 
 ![无Major触发下的PhantomReference堆外积压链路](assets/16-generational-zgc-colored-pointers/fig-09.svg)
 
 ### 5.3 【公开事故】OpenJDK HotSpot（`JDK-8372738`）：C2 写屏障省略遇转移晋升次序反转引发记忆集竞态
 
-2025 年 11 月，OpenJDK 合入 `JDK-8372738: ZGC: C2 allocation reloc promotion deopt race`（PR `#28558`），修复了一例隐蔽的 JIT 与分代写屏障竞态[[28]](https://github.com/openjdk/jdk/pull/28558)。
+2025 年 12 月，OpenJDK 合入 `JDK-8372738: ZGC: C2 allocation reloc promotion deopt race`（PR `#28558`），修复了一例隐蔽的 JIT 与分代写屏障竞态[[28]](https://github.com/openjdk/jdk/pull/28558)。
 
 - **机制前提**：C2 对新分配的年轻代对象默认省略初始化写屏障以保吞吐，允许字段短暂含原始 `0`（raw null）。但一旦动态晋升阈值下调、对象提前晋升至老年代，老年代不变量要求全部引用字段均已染成 `StoreGood` 且后续写入均经过写屏障记入记忆集。
 - **故障机理**：此前 `JDK-8371200` 确立了翻转晋升（flip promotion）的严格次序：先将页置为老年代 → 执行全线程 Handshake 令 C2 慢路径分配代码逆优化 → 最后运行晋升屏障清除原始零值。而转移晋升（relocate promotion）路径恰把顺序写反——在页变成老年代并发出逆优化信号前便先跑了晋升屏障，致使正在执行省略屏障机器码的业务线程与晋升屏障并发竞态，可能向晋升对象写回未着色或漏记记忆集的字段，触发断言崩溃或跨代漏标。
@@ -412,13 +412,13 @@ Major Collection (Allocation Stall) 116108M(100%)->115148M(99%) 11.699s
 
 [23] Stefan Karlsson, Erik Österlund, Per Liden. JEP 439: Generational ZGC (2023) [https://openjdk.org/jeps/439](https://openjdk.org/jeps/439)
 
-[24] Stefan Karlsson, Erik Österlund. JEP 474: ZGC: Generational Mode by Default (2024) [https://openjdk.org/jeps/474](https://openjdk.org/jeps/474)
+[24] Axel Boldt-Christmas. JEP 474: ZGC: Generational Mode by Default (2024) [https://openjdk.org/jeps/474](https://openjdk.org/jeps/474)
 
-[25] Stefan Karlsson, Erik Österlund. JEP 490: ZGC: Remove the Non-Generational Mode (2025) [https://openjdk.org/jeps/490](https://openjdk.org/jeps/490)
+[25] Axel Boldt-Christmas. JEP 490: ZGC: Remove the Non-Generational Mode (2025) [https://openjdk.org/jeps/490](https://openjdk.org/jeps/490)
 
-[26] Axel Boldt-Christmas. OpenJDK PR #24547 (JDK-8350441): ZGC: Overhaul Page Allocation (2025) [https://github.com/openjdk/jdk/pull/24547](https://github.com/openjdk/jdk/pull/24547)
+[26] Joel Sikström. OpenJDK PR #24547 (JDK-8350441): ZGC: Overhaul Page Allocation (2025) [https://github.com/openjdk/jdk/pull/24547](https://github.com/openjdk/jdk/pull/24547)
 
-[27] Joel Sikström. OpenJDK PR #25381 (JDK-8357449): ZGC: Multiple medium page sizes (2025) [https://github.com/openjdk/jdk/pull/25381](https://github.com/openjdk/jdk/pull/25381)
+[27] Axel Boldt-Christmas. OpenJDK PR #25381 (JDK-8357449): ZGC: Multiple medium page sizes (2025) [https://github.com/openjdk/jdk/pull/25381](https://github.com/openjdk/jdk/pull/25381)
 
 [28] Erik Österlund. OpenJDK PR #28558 (JDK-8372738): ZGC: C2 allocation reloc promotion deopt race (2025) [https://github.com/openjdk/jdk/pull/28558](https://github.com/openjdk/jdk/pull/28558)
 

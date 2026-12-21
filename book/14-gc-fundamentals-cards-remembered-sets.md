@@ -12,7 +12,7 @@
 - **结论 2（512 B 卡表占堆 0.1953%，但单缓存行覆盖 32 KiB 堆极易伪共享）**：`CardTable` 默认 `GCCardSizeInBytes=512`（`card_shift=9`，LP64 可调 128–1024 B），以 `0x00` 标脏复用零寄存器省指令。64 B 缓存行容纳 64 个卡槽（32 KiB 堆）；无条件 `movb $0` 在 64 核热点场景产生 2.86 GiB/s 一致性流量，`-XX:+UseCondCardMark` 先判脏再写可压至 14.65 MiB/s（降幅 200 倍）。OpenJDK 27 全局默认 `UseCondCardMark=false`，但 G1 自动置 `true`[[10]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/gc/g1/g1Arguments.cpp)。
 - **结论 3（JEP 522 双卡表将 G1 x64 写后屏障从约 50 条指令压至 12 条）**：JEP 475（JDK 24）将 C2 屏障展开后移至代码发射期[[20]](https://openjdk.org/jeps/475)；JEP 522（JDK 26，PR #23739）以双卡表 Handshake 切换淘汰脏卡队列（DCQ）与 `StoreLoad`，以双表 0.3906% 内存（16 GiB 堆 64.0 MiB）换取引用写密集应用 5–15% 吞吐增益（低写应用最高 5%）[[21]](https://openjdk.org/jeps/522)。
 - **结论 4（`SoftReference` 窗口随空闲堆漂移，小堆 16 秒驱逐而大堆滞留 13.65 小时）**：Server VM 默认 `LRUMaxHeapPolicy` 按 `(MaxHeapSize - used_at_last_gc) / 1 MiB * SoftRefLRUPolicyMSPerMB`（默认 1000 ms/MiB）算保留窗口。256 MiB 容器余 16 MiB 时仅留 16.0 s 致反复重建（Quarkus `#38860`）；64 GiB 堆余 48 GiB 时僵尸软引用滞留 49,152 s（13.65 h）。
-- **结论 5（`Finalizer` 令对象多活两轮 GC 且共享单低优线程，JEP 421 已终结弃用）**：`ReferenceProcessor` 在 `KeepAliveFinalRefsPhase` 递归标活待终结子树并置 `next = this`，随后由唯一低优线程 `FinalizerThread`（`MAX_PRIORITY - 2`）串行消费。单次同步 I/O 阻塞（pgjdbc `#1360`）即可在 60 s 堆积 2.93 GiB 引发 OOM。JEP 421 提供 `--finalization=disabled` 并引导迁至 `AutoCloseable` 与 `Cleaner`[[19]](https://openjdk.org/jeps/421)。
+- **结论 5（`Finalizer` 令对象多活两轮 GC 且共享全局单线程，JEP 421 已终结弃用）**：`ReferenceProcessor` 在 `KeepAliveFinalRefsPhase` 递归标活待终结子树并置 `next = this`，随后由全进程唯一的 `FinalizerThread`（优先级 `MAX_PRIORITY - 2` = 8，低于 `ReferenceHandler` 的 10）串行消费。单次同步 I/O 阻塞（pgjdbc `#1360`）即可在 60 s 堆积 2.93 GiB 引发 OOM。JEP 421 提供 `--finalization=disabled` 并引导迁至 `AutoCloseable` 与 `Cleaner`[[19]](https://openjdk.org/jeps/421)。
 
 全文沿结构、时序、成本、演进四维拆解 HotSpot GC 共享机制，并以三起公开事故、64 核示意算例与 12 条 Runbook 清单收尾。
 
@@ -179,7 +179,7 @@ C2 在 `CardTableBarrierSetC2::post_barrier()` 中再做两层裁剪：其一，
    - **`SoftWeakFinalRefsPhase`（Phase 1）**：移出已活或已清节点；对死掉的 `Soft` 与 `Weak` 立即清零 `referent = null`，末尾通过 `Universe::swap_reference_pending_list()` 原子拼入全局 `PendingList`；对死掉的 `FinalReference` 暂留链表不清空 `referent`。
    - **`KeepAliveFinalRefsPhase`（Phase 2）**：强制启用全部活跃 GC 线程，对残留 `FinalReference` 调用 `make_referent_alive()` 递归标活目标对象及其整棵引用子树，将 `next` 设为自环 `this` 标记非活跃，再 `swap` 进全局 `PendingList`。
    - **`PhantomRefsPhase`（Phase 3）**：在 Phase 2 复活全部终结子树之后裁决虚引用；若目标恰好被某终结器保活则移出链表，仅彻底不可达者清零 `referent` 并交换入 `PendingList`。
-4. **守护线程分发（`ReferenceHandler` → `ReferenceQueue`）**：STW 结束后 VM 唤醒等待在 `Heap_lock` 上的高优先级守护线程 `Reference Handler`（`Thread.MAX_PRIORITY`），它通过 native `getAndClearReferencePendingList()` 一次性摘走整条 `PendingList`，逐个清零 `ref.discovered = null` 并调用 `q.enqueue(this)` 通知各队列等待者。若归属 `Finalizer.queue`，再由低优先级 `FinalizerThread`（`MAX_PRIORITY - 2`）串行出队、从全局 `Finalizer.unfinalized` 双向链摘除、执行 `finalize()` 并 `super.clear()`，对象本体与子树直到再下一轮 GC 才真正释出[[16]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/java.base/share/classes/java/lang/ref/Finalizer.java)。
+4. **守护线程分发（`ReferenceHandler` → `ReferenceQueue`）**：STW 结束后 VM 唤醒等待在 `Heap_lock` 上的高优先级守护线程 `Reference Handler`（`Thread.MAX_PRIORITY`），它通过 native `getAndClearReferencePendingList()` 一次性摘走整条 `PendingList`，逐个清零 `ref.discovered = null` 并调用 `q.enqueue(this)` 通知各队列等待者。若归属 `Finalizer.queue`，再由全局唯一的 `FinalizerThread`（优先级 `MAX_PRIORITY - 2` = 8，低于 `ReferenceHandler` 的 10）串行出队、从全局 `Finalizer.unfinalized` 双向链摘除、执行 `finalize()` 并 `super.clear()`，对象本体与子树直到再下一轮 GC 才真正释出[[16]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/java.base/share/classes/java/lang/ref/Finalizer.java)。
 
 ![四类引用从发现队列经待处理表到入队全链路](assets/14-gc-fundamentals-cards-remembered-sets/fig-05.svg)
 
@@ -199,7 +199,7 @@ GC 底座直接塑造服务的吞吐天花板与尾延迟曲线。以下全部�
 
 三条并发标记路线在「业务线程访存税」「Remark 停顿」与「浮动垃圾」之间各做取舍：
 
-- **SATB 写前屏障（G1 / Shenandoah）**：非标记期仅 1 次字节比较与预测分支；Remark 仅排空每线程 8 KiB 残余缓冲，停顿与老年代堆规模解耦。代价是标记期断链旧对象与 `>= TAMS` 新分配死亡对象均成为浮动垃圾，需要更充裕的堆余量（如 G1 默认 `InitiatingHeapOccupancyPercent=45`）。
+- **SATB 写前屏障（G1 / Shenandoah）**：非标记期仅 1 次字节比较与预测分支；Remark 仅排空每线程 8 KiB 残余缓冲，停顿与老年代堆规模解耦。代价是标记期断链旧对象与 `>= TAMS` 新分配死亡对象均成为浮动垃圾，需要更充裕的堆余量（如 OpenJDK 27 中 G1 默认 `G1IHOP=45`，旧名 `InitiatingHeapOccupancyPercent` 已在 JDK 27 弃用并作为其别名保留）。
 - **Incremental Update 写后屏障（历史 CMS）**：浮动垃圾少于 SATB，但并发写持续弄脏老年代卡表，导致 Remark 重扫脏卡停顿随堆放大至数百毫秒，已随 JEP 363 退场[[18]](https://openjdk.org/jeps/363)。
 - **读屏障 / 染色指针（分代 ZGC）**：在读引用快慢路径完成标记与转址自愈，把 STW 压至亚毫秒；代价是 Java 引用读频次远高于写频次（通常 5:1 至 10:1），密集指针追逐场景下读屏障指令密度更高。
 
@@ -300,7 +300,7 @@ OpenJDK 以两步连续重构拆除了这道吞吐墙：
 1. **JEP 475（JDK 24）延迟屏障展开**[[20]](https://openjdk.org/jeps/475)：C2 优化前期只保留轻量屏障标记节点，直到机器码发射前夕再展开具体指令，消除了早期展开带来的 10–20% C2 编译开销。
 2. **JEP 522（JDK 26，PR #23739）双卡表消同步**[[21]](https://openjdk.org/jeps/522)[[25]](https://github.com/openjdk/jdk/pull/23739)：引入第二张卡表实现读写物理隔离——业务线程无同步写「活跃卡表」，精炼线程只读「精炼卡表」，切换时机由轻量 Thread-Local Handshake 原子更新 `G1ThreadLocalData::card_table_base_offset()`。此举直接删除每线程 DCQ、全局 DCQS 与昂贵的 `StoreLoad`，将 G1 x86-64 写后屏障由约 50 条指令压减至 12 条，为引用写密集应用带来 5–15% 吞吐增益（低写应用最高 5%），同时 `g1Arguments.cpp:75-77` 默认对 G1 启用 `UseCondCardMark=true` 抑制伪共享与重复精炼。
 
-可调卡尺寸与大 Region 组合也暴露过微妙边界。2026 年 9 月的 **JDK-8392820（PR #32998）** 发现：`g1RemSet.cpp` 的 `G1ClearCardTableTask::do_work()` 计算每线程认领步长 `num_cards_per_worker / (uint)G1HeapRegion::CardsPerRegion` 时，在 `-XX:G1HeapRegionSize=256m/512m` 叠加 `-XX:GCCardSizeInBytes=128` 组合下整数截断为 0，导致 STW 清理卡表进入死循环永久挂死并打满 CPU，最终以 `MAX2(..., 1)` 一行修复[[26]](https://github.com/openjdk/jdk/pull/32998)。
+可调卡尺寸与大 Region 组合也暴露过微妙边界。2026 年 9 月的 **JDK-8392820（PR #32998）** 发现：`g1RemSet.cpp` 的 `G1ClearCardTableTask::do_work()` 计算每线程认领步长 `num_cards_per_worker / (uint)G1HeapRegion::CardsPerRegion` 时，在 `-XX:G1HeapRegionSize=256m/512m` 叠加 `-XX:GCCardSizeInBytes=128` 组合下整数截断为 0，导致 STW 清理卡表进入死循环永久挂死并打满 CPU；该缺陷在 `jdk-27.0.1.1-ga` 源码（`g1RemSet.cpp:216`）中仍未合入补丁，已在 JDK 28 主线以 `MAX2(..., 1)` 修复[[26]](https://github.com/openjdk/jdk/pull/32998)。
 
 ### 4.3 JEP 421 终结器退役、`Cleaner` 安全范式与虚拟线程适配
 
@@ -384,7 +384,7 @@ Finalizer - priority:8 - state:RUNNABLE
   at java.lang.ref.Finalizer$FinalizerThread.run(Finalizer.java:217)
 ```
 
-- **根因与修复**：废弃未关闭的 `PgConnection` 经 `ReferenceProcessor` Phase 2 保活后进入全局唯一 `Finalizer.queue`。恰逢数据库网络短暂失联或防火墙静默断链，`PgConnection.finalize()` 调用 `close()` 试图刷写终止报文，导致全进程唯一的低优先级 `FinalizerThread`（`priority:8`）无限阻塞在 `socketWrite0`。此后进程中全部可终结对象被强锚定在 `Finalizer.unfinalized` 与 `Finalizer.queue` 上持续晋升老年代直至堆 OOM。pgjdbc 在 2023 年先以 PR `#2817` 剥离保留对象图，再于 PR `#2847`（42.6.0）彻底移除 `Object.finalize()`，全面迁移至基于 `PhantomReference` 的 `LazyCleaner` 独立清理线程。
+- **根因与修复**：废弃未关闭的 `PgConnection` 经 `ReferenceProcessor` Phase 2 保活后进入全局唯一 `Finalizer.queue`。恰逢数据库网络短暂失联或防火墙静默断链，`PgConnection.finalize()` 调用 `close()` 试图刷写终止报文，导致全进程唯一的 `FinalizerThread`（`priority:8`）无限阻塞在 `socketWrite0`。此后进程中全部可终结对象被强锚定在 `Finalizer.unfinalized` 与 `Finalizer.queue` 上持续晋升老年代直至堆 OOM。pgjdbc 在 2023 年先以 PR `#2817` 剥离保留对象图，再于 PR `#2847`（42.6.0）彻底移除 `Object.finalize()`，全面迁移至基于 `PhantomReference` 的 `LazyCleaner` 独立清理线程。
 
 ![单线程终结器阻塞引发未决队列连锁内存滞留](assets/14-gc-fundamentals-cards-remembered-sets/fig-09.svg)
 
@@ -407,7 +407,7 @@ Finalizer - priority:8 - state:RUNNABLE
 - [ ] **核查 `Finalizer` 队列直方图与线程堆栈**：执行 `jcmd <pid> GC.finalizer_info` 与 `jcmd <pid> Thread.print`；任一类待终结实例超过 5,000 个，或连续 3 次间隔 5 秒采样显示 `Finalizer` 线程卡在同一 I/O 或锁帧上，立即排查未关闭资源并升级无 `finalize()` 版本驱动。
 - [ ] **在预发与 CI 启用 `--finalization=disabled` 体检**：按 JEP 421 在测试环境追加 `--finalization=disabled` 并采集 JFR `jdk.FinalizerStatistics` 事件；凡有活跃终结注册的自研类改写为 `AutoCloseable` + `Cleaner`（静态 `State`），第三方库排期升级。
 - [ ] **按堆规模校准 `SoftRefLRUPolicyMSPerMB` 与缓存选型**：计算 `free_at_last_gc (MiB) * SoftRefLRUPolicyMSPerMB`；`>= 8 GiB` 大堆窗口超过 30 分钟且老年代软引用占比超 15% 时下调至 10–50（避免置 0 引发瞬清抖动）；`<= 1 GiB` 容器小堆火焰图见软引用池反复重建时，改用显式有界池（如 Jackson `RecyclerPool` / Caffeine）。
-- [ ] **清理已淘汰的 `ParallelRefProcEnabled` 并校验 `ReferencesPerThread`**：升级 OpenJDK 27 前从启动脚本移除已 obsolete 的 `-XX:+ParallelRefProcEnabled`，确认 `-XX:ReferencesPerThread` 保持 1000（或按需微调至 500 提早拉满并行度）。
+- [ ] **清理已淘汰的 `ParallelRefProcEnabled` 并校验 `ReferencesPerThread`**：升级 OpenJDK 27 前从启动脚本移除已 obsolete 的 `-XX:+ParallelRefProcEnabled`，确认 `-XX:ReferencesPerThread` 保持默认 1000（若需微调至 500 提早拉满并行度，因该参数在 OpenJDK 27 中属实验选项，必须配合 `-XX:+UnlockExperimentalVMOptions` 生效）。
 - [ ] **检查 `Reference Handler` 线程阻塞态**：在 `jcmd <pid> Thread.print` 中核实 `Reference Handler` 未长期处于 `BLOCKED` 等待某个业务 `ReferenceQueue.lock`；若命中，立即将业务 `poll()` 与耗时回调解耦，防连带卡死全进程 `Cleaner` 通知。
 - [ ] **用 `perf c2c` 定位卡表 32 KiB 扇区伪共享**：在 Linux 灰度节点运行 `perf c2c record -F 60000 -p <pid> -- sleep 30` 与 `perf c2c report`；若 `HITM` 热点落入 `jcmd <pid> VM.native_memory detail` 列出的 `Card Table` 区间或字段写后的 `movb $0x0`，确认 `+UseCondCardMark` 开启并拆分高频共享写容器。
 - [ ] **对标 NMT `mtGC` 核算卡表与 SATB 缓冲基线**：运行 `jcmd <pid> VM.native_memory summary` 核对 `GC` 分类；G1 双卡表应接近堆的 0.3906%、每千条活跃平台线程 SATB 缓冲约 7.81 MiB，长期超出预期 200 MiB 以上时排查标记栈溢出或线程数失控。

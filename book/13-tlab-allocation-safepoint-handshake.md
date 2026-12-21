@@ -248,7 +248,7 @@ OpenJDK 27 源码中，不同 GC 对 `max_tlab_size()`、`UseCountedLoopSafepoin
 
 - **C2 Loop Strip Mining 成本与收益**：对 32 位定步长 `int` 计数循环，C2 为保持向量化与范围检查消除，默认剥离内层循环体轮询。关闭 Strip Mining（Parallel GC 默认）时，1 亿次 1.5 ns 迭代会连续 150.0 ms 不经过安全点。开启 `LoopStripMiningIter=1000` 后，`OuterStripMinedLoopNode`（`src/hotspot/share/opto/loopnode.cpp`）拆出 1,000 次无轮询内层与 1 次外层 `_polling_page` 测试（若静态迭代估测不大于 `LoopStripMiningIterShortLoop = 100` 则移除外层实现零开销）。上述 1 亿次迭代的最坏 TTSP 由 150.0 ms 降至 1.5 μs（降幅 100,000 倍），而 10 万次外层 L1 轮询（约 0.5 ns/次）总计仅增 50.0 μs（+0.0333%）。
 - **`HandshakeSpinYield` 跨核自旋预算**：`handshake.cpp` 按空闲核数计算自旋上限 `min(5 μs × (active_cpus - 1), 100 μs)`：单核 0 μs、4 核 15 μs、8 核 35 μs、16 核 75 μs、21 核及以上（含 64 核）封顶 100 μs。每轮扫描状态有进展即重置计时；无进展超限后先走 10 μs 细粒度 `nanosleep`（1 ms 内），再退化为 1 ms `naked_short_sleep`。
-- **`UseSystemMemoryBarrier` 去栅栏权衡**：传统 JNI/VM 状态切换需发射 `StoreLoad` 栅栏（x86 上 `lock addl`）与轮询武装构成 Dekker 互见。JDK 21（PR #12753）转为正式产品的 `-XX:+UseSystemMemoryBarrier` 调用 Linux 4.14+ 的 `SYS_membarrier(MEMBARRIER_CMD_PRIVATE_EXPEDITED)`（`src/hotspot/os/linux/systemMemoryBarrier_linux.cpp`），将栅栏成本从高频业务转换单边转嫁到低频安全点/握手侧[[13]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/os/linux/systemMemoryBarrier_linux.cpp)[[29]](https://github.com/openjdk/jdk/pull/12753)，实测高频 JNI `clock_gettime` 延迟由 35 ns 降至 28 ns（-20%）。因进程启动注册及极高频 JFR 采样存在额外开销，OpenJDK 27 仍默认 `false`，适合极密集短 JNI/FFM 场景灰度开启。
+- **`UseSystemMemoryBarrier` 去栅栏权衡**：传统 JNI/VM 状态切换需发射 `StoreLoad` 栅栏（x86 上 `lock addl`）与轮询武装构成 Dekker 互见。JDK 20（`JDK-8292591` / PR #10123）实验引入、JDK 21（PR #12753）转为正式产品的 `-XX:+UseSystemMemoryBarrier` 调用 Linux 4.14+ 的 `SYS_membarrier(MEMBARRIER_CMD_PRIVATE_EXPEDITED)`（`src/hotspot/os/linux/systemMemoryBarrier_linux.cpp`），将栅栏成本从高频业务转换单边转嫁到低频安全点/握手侧[[13]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/os/linux/systemMemoryBarrier_linux.cpp)[[29]](https://github.com/openjdk/jdk/pull/12753)；其在 PR #10123 原作者微基准中测得高频 JNI `clock_gettime` 延迟由 35 ns 降至 28 ns（-20%）。因进程启动注册及极高频 JFR 采样存在额外开销，OpenJDK 27 仍默认 `false`，适合极密集短 JNI/FFM 场景灰度开启。
 
 ---
 
@@ -260,8 +260,8 @@ OpenJDK 27 源码中，不同 GC 对 `max_tlab_size()`、`UseCountedLoopSafepoin
 
 1. **JDK 10 · JEP 312 与 Loop Strip Mining**：废除全局 `mprotect` 轮询页，落地每线程局部轮询与 `VM_HandshakeAllThreads`，G1 默认启用 `LoopStripMiningIter=1000`。
 2. **JDK 11 · JEP 331**：复用 TLAB `_end` 指针承载 JVMTI 低开销堆分配采样，免去字节码插桩与额外安全点。
-3. **JDK 14–16 · Direct/Async Handshake 与 JEP 376**：单线程握手绕开 `VMThread` 直连目标队列；新增异步握手承载挂起与异步异常；JEP 376 将 ZGC 栈扫描移出 STW 并与返回轮询合一。同时 `GuaranteedSafepointInterval` 默认值由 1,000 ms 改为 0，`VMThread` 空闲时无限等待，消除每秒一次的空转幽灵停顿。
-4. **JDK 21–24 · 虚拟线程握手与 JEP 423**：新增 `Handshake::execute(cl, oop vthread)` 配合 `MountUnmountDisabler` 固定载体；JEP 423 以 G1 Region Pinning 取代 `GCLocker`。
+3. **JDK 14–16 · Direct/Async Handshake 与 JEP 376**：单线程握手绕开 `VMThread` 直连目标队列；新增异步握手承载挂起与异步异常；JEP 376 将 ZGC 栈扫描移出 STW 并与返回轮询合一。
+4. **JDK 21–24 · 虚拟线程握手、JEP 423 与默认零保底安全点**：新增 `Handshake::execute(cl, oop vthread)` 配合 `MountUnmountDisabler` 固定载体；JEP 423（JDK 22）以 G1 Region Pinning 取代 `GCLocker`；JDK 23（`JDK-8325872` / PR #18820）将 `GuaranteedSafepointInterval` 默认值由 1,000 ms 改为 0，`VMThread` 空闲时无限等待，消除每秒一次的空转幽灵停顿。
 5. **JDK 25–27 · 离场观测与弹性 TLAB**：PR #23756 拆出 `Leaving safepoint` 计时暴露 `VMThread` 抢占；PR #30622 以全局占比加 16× 助推收口短命与突发线程两极失衡。
 
 ### 4.2 OpenJDK 27 四类 `Handshake::execute` 入口与量化收益

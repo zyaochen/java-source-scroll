@@ -8,7 +8,7 @@
 
 ## 导读 · 先给结论
 
-- **结论 1（双层紧凑叠加压低字符与数组体积）**：JEP 254 Compact Strings 用 `byte[] value` 与 1 字节 `coder` 取代 `char[]`[[1]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/java.base/share/classes/java/lang/String.java)[[12]](https://openjdk.org/jeps/254)，叠加 JDK 27 默认开启的 JEP 519 8 B 紧凑对象头（`UseCompactObjectHeaders = true`）[[8]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/runtime/globals.hpp)[[15]](https://openjdk.org/jeps/519)，`byte[]` 数组头由 16 B 缩至 12 B[[7]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/oops/arrayOop.hpp)，1000 万条 36 字符 UUID 的堆占用从 JDK 8 的 1068.1 MiB 降至 686.6 MiB（减少 35.7%）；但混入 1 个大于 `0xFF` 的字符即令 256 字符字符串从 296 B 跃升至 552 B（增加 86.5%）。
+- **结论 1（双层紧凑叠加压低字符与数组体积）**：JEP 254 Compact Strings 用 `byte[] value` 与 1 字节 `coder` 取代 `char[]`[[1]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/java.base/share/classes/java/lang/String.java)[[12]](https://openjdk.org/jeps/254)，叠加 JDK 27 通过 JEP 534（延续 JDK 25 JEP 519）默认开启的 8 B 紧凑对象头（`UseCompactObjectHeaders = true`）[[8]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/runtime/globals.hpp)[[15]](https://openjdk.org/jeps/519)，`byte[]` 数组头由 16 B 缩至 12 B[[7]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/oops/arrayOop.hpp)，1000 万条 36 字符 UUID 的堆占用从 JDK 8 的 1068.1 MiB 降至 686.6 MiB（减少 35.7%）；但混入 1 个大于 `0xFF` 的字符即令 256 字符字符串从 296 B 跃升至 552 B（增加 86.5%）。
 - **结论 2（`hashIsZero` 与 `@Stable` 消除零哈希重算并支持常量折叠）**：JDK 13 引入 `hashIsZero` 标志位终结了空串与 `f5a5a608`、`pollinating sandboxes` 等真零哈希字符串的每次线性重算[[19]](https://bugs.openjdk.org/browse/JDK-8221836)；JDK 25 为 `String.hash` 标注 `@Stable` 以供 JIT 常量折叠[[20]](https://bugs.openjdk.org/browse/JDK-8354300)，同时保留 `hashIsZero` 不加注解以维持无内存屏障下的良性数据竞争不变量。
 - **结论 3（并发 `StringTable` 已移出安全点，但仍不宜作高基数去重池）**：JDK 11 起 HotSpot 将 `StringTable` 改为 `ConcurrentHashTable` 并由 `OopStorage` 托管弱根[[5]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/classfile/stringTable.cpp)[[21]](https://bugs.openjdk.org/browse/JDK-8195097)，默认起始 65536 桶、上限 $`2^{24}`$（16777216 桶），由 `ServiceThread` 按负载因子 2.0 扩容与 0.5 死条目水位异步清理。但跨 JNI 与原生内存成本仍在，5000 万条动态驻留字符串会触顶桶上限并消耗约 1272.4 MiB 原生内存。
 - **结论 4（`HashMap` 用 8/6/64 三阈值与 24 B 节点平衡空间与最坏复杂度）**：随机哈希且负载因子 0.75 下，平均桶长遵循 $`\lambda = 0.5`$ 的泊松分布，单桶达到 8 个节点的概率仅为 $`5.92 \times 10^{-8}`$[[10]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/java.base/share/classes/java/util/HashMap.java)。JEP 180 仅在桶长达到 8 且容量不低于 64 时才将 24 B 的普通 `Node`（JDK 27 较 JDK 24 的 32 B 减少 25.0%）转为 56 B 的 `TreeNode`，将 65536 条同哈希碰撞键的插入比较次数由 21.47 亿次压低 2048 倍至约 104.9 万次[[16]](https://openjdk.org/jeps/180)。
@@ -31,7 +31,7 @@
 
 ## 第 1 章 · Compact Strings：从 `char[]` 到 `byte[] + coder` 与 `hashCode` 缓存演进
 
-在典型服务端 Java 进程中，`String` 实例与底层字符数组常占存活堆内存的 20% 至 40%。JDK 9 之前，`String` 统一采用 UTF-16 `char[]`（每字符 2 B），而线上堆转储中 HTTP 头部、JSON 字段名、UUID、SQL 标识符与英文日志大多仅含 ISO-8859-1（Latin-1，`0x00` 至 `0xFF`）字符，导致一半数组空间长期填零并浪费缓存行带宽[[12]](https://openjdk.org/jeps/254)。JDK 9 通过 JEP 254 将底层切换为 `byte[] + coder`，到 JDK 27 叠加默认开启的 JEP 519 8 B 紧凑对象头，短字符串数组头再降 4 B，把字符存储密度推向 8 B 对齐边界[[7]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/oops/arrayOop.hpp)[[15]](https://openjdk.org/jeps/519)。
+在典型服务端 Java 进程中，`String` 实例与底层字符数组常占存活堆内存的 20% 至 40%。JDK 9 之前，`String` 统一采用 UTF-16 `char[]`（每字符 2 B），而线上堆转储中 HTTP 头部、JSON 字段名、UUID、SQL 标识符与英文日志大多仅含 ISO-8859-1（Latin-1，`0x00` 至 `0xFF`）字符，导致一半数组空间长期填零并浪费缓存行带宽[[12]](https://openjdk.org/jeps/254)。JDK 9 通过 JEP 254 将底层切换为 `byte[] + coder`，到 JDK 27 通过 JEP 534（延续 JDK 25 JEP 519）默认开启 8 B 紧凑对象头，短字符串数组头再降 4 B，把字符存储密度推向 8 B 对齐边界[[7]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/oops/arrayOop.hpp)[[15]](https://openjdk.org/jeps/519)。
 
 ### 1.1 `String` 对象布局与双编码分派内核
 
@@ -60,7 +60,7 @@ public final class String
 3. **编码短路与统一字节比对**：`String.equals(Object anObject)` 先检查引用相等，再校验 `(!COMPACT_STRINGS || this.coder == aString.coder)`，最后直接调用 `StringLatin1.equals(value, aString.value)`。之所以 UTF-16 字符串也能直接走 `StringLatin1.equals`，源于 Compact Strings 维护的强不变量——所有纯 Latin-1 字符串一律以 `LATIN1` 存储，而只要含任意非 Latin-1 字符必为 `UTF16`。因此内容相等的两个字符串其 `coder` 必然一致，只需按原始字节序列走 SIMD 向量化比对即可[[2]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/java.base/share/classes/java/lang/StringLatin1.java)。
 4. **双辅助类与 Intrinsic 向量化**：`charAt`、`indexOf`、`compareTo`、`hashCode` 等字符语义操作由 `isLatin1()` 派发至包私有类 `StringLatin1` 与 `StringUTF16`[[2]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/java.base/share/classes/java/lang/StringLatin1.java)[[3]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/java.base/share/classes/java/lang/StringUTF16.java)。两者核心方法均标注 `@IntrinsicCandidate`，C2 在 x86-64 与 AArch64 上直接发射 AVX2 / NEON 向量指令，使 LATIN1 路径性能持平或优于旧版 `char[]`。
 
-### 1.2 叠加 JEP 519 8 B 紧凑对象头的精确字节计算
+### 1.2 叠加 JEP 534 8 B 紧凑对象头的精确字节计算
 
 在 64 位 HotSpot 开启压缩指针（堆不超过 32 GiB、`ObjectAlignmentInBytes = 8`）条件下，单条字符串的总堆占用由外壳对象与底层数组两部分相加[[8]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/runtime/globals.hpp)：
 
@@ -343,7 +343,7 @@ OpenJDK 27 通过 `@AOTRuntimeSetup` 的 `runtimeSetup()` 在启动时为 `@Stab
 ### 5.3 【公开事故】Micronaut `RequestCustomScope` 嵌套 `ConcurrentHashMap.computeIfAbsent` 引发生产 `Recursive update` 故障（micronaut-core #5469，2021）
 
 - **复盘证据**：2021 年 5 月 20 日，运行于 Amazon ECS（`amazoncorretto:16`、Micronaut 2.5.3）的生产用户在 `micronaut-core#5469` 报告：当一个 `@RequestScope` Bean 依赖另一个 `@RequestScope` Bean 时，服务在部分容器实例上持续抛出 `BeanInstantiationException` 包装的 `IllegalStateException: Recursive update`，栈顶落于 `ConcurrentHashMap.computeIfAbsent` 与 `RequestCustomScope.get`，重启容器后可能消失也可能再次复现[[30]](https://github.com/micronaut-projects/micronaut-core/issues/5469)。
-- **根因与概率复算**：Micronaut 在 PR `#5384` 中用 `ConcurrentHashMap.computeIfAbsent` 缓存请求作用域 Bean，依赖解析时触发了对同一张 `SCOPED_BEANS` Map 的嵌套调用。`BeanKey` 哈希依赖 `Class.hashCode()`（继承 `Object.hashCode()`，每次 JVM 启动重算并在进程期内固定）。初始表长 $`n = 16`$（或 8）时，两个不同键撞入同一桶的概率达 6.25%（8 桶时达 12.50%）；正如该 Issue 给出的复现器所示，字符 `「@」`（64）与 `「P」`（80）经 `spread()` 后对 16 取掩码均为 0。一旦两个 Bean 在某次容器启动后不幸落入同桶，内层即刻撞上外层 `ReservationNode` 并对每个请求持续抛异常（在 JDK 8 上则会恶化为死循环）[[24]](https://bugs.openjdk.org/browse/JDK-8062841)[[30]](https://github.com/micronaut-projects/micronaut-core/issues/5469)。Micronaut 在 PR `#5810`（2.5.10）移除嵌套 `computeIfAbsent` 改由外层按 Bean 锁协调创建。工程防御准则是：凡回调内可能触发 DI、插件或二次查表，一律改用「无锁 `get` → 锁外计算 → `putIfAbsent`」。
+- **根因与概率复算**：Micronaut 在 PR `#5384` 中用 `ConcurrentHashMap.computeIfAbsent` 缓存请求作用域 Bean，依赖解析时触发了对同一张 `SCOPED_BEANS` Map 的嵌套调用。`BeanKey` 哈希依赖 `Class.hashCode()`（继承 `Object.hashCode()`，每次 JVM 启动重算并在进程期内固定）。初始表长 $`n = 16`$（或 8）时，两个不同键撞入同一桶的概率达 6.25%（8 桶时达 12.50%）；正如该 Issue 给出的复现器所示，字符 `「@」`（64）与 `「P」`（80）经 `spread()` 后对 16 取掩码均为 0。一旦两个 Bean 在某次容器启动后不幸落入同桶，内层即刻撞上外层 `ReservationNode` 并对每个请求持续抛异常（在 JDK 8 上则会恶化为死循环）[[24]](https://bugs.openjdk.org/browse/JDK-8062841)[[30]](https://github.com/micronaut-projects/micronaut-core/issues/5469)。Micronaut 最初在 PR `#5810` 中仅对 `computeIfAbsent` 外层包裹 `synchronized (httpRequest)`，但因同线程嵌套可重入未能消除碰撞异常，直到后续版本重构 `RequestCustomScope` 改由按 Bean 锁协调创建的作用域实现才彻底移除嵌套 `computeIfAbsent`。工程防御准则是：凡回调内可能触发 DI、插件或二次查表，一律改用「无锁 `get` → 锁外计算 → `putIfAbsent`」。
 
 ### 5.4 【示意】400 万条网关路由缓存：单字符膨胀、滥用 `intern()` 与碰撞树化的联合算例
 
