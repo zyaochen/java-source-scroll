@@ -2,7 +2,7 @@
 # Local preview: pip install -r docs-site/requirements.txt && mkdocs serve
 site_name: Java 源码长卷
 site_url: https://zyaochen.github.io/java-source-scroll/
-site_description: 从 Eterm 到 BeamAsm JIT、软实时调度、每进程 GC 与分布网的 Erlang/OTP 29.2 手绘源码演进长卷
+site_description: 从 8 字节紧凑对象头到分层 JIT、无 Pinning 虚拟线程、分代 ZGC 与 JFR 采样的 OpenJDK 27 手绘源码演进长卷
 repo_url: https://github.com/zyaochen/java-source-scroll
 repo_name: zyaochen/java-source-scroll
 edit_uri: blob/main/book/
@@ -76,14 +76,14 @@ extra:
   katex: true
   repo_prefix: "book"
   # One entry per stage in book.json, in reading order: "stage: section title in the nav".
-  # The README.md (ERL-00) is a top-level index; hooks.py keeps it outside the stage list.
+  # The README.md (JVM-00) is a top-level index; hooks.py keeps it outside the stage list.
   nav_stages:
-    值、进程与邮箱: 值、进程与邮箱 · Eterm、Binary、Map、PCB 与优先消息
-    编译与 BeamAsm JIT: 编译与 BeamAsm JIT · Core/SSA、BEAM ISA 与原生 JIT
-    调度、抢占与外部边界: 调度、抢占与外部边界 · 4000 归约、Dirty NIF 与时间轮
-    并发存储与内存回收: 并发存储与内存回收 · 每进程 GC、erts_alloc、ETS 与 persistent_term
-    OTP 容错与热代码演化: OTP 容错与热代码演化 · Link/Monitor、gen_server、监督树与热升级
-    分布式集群与生产诊断: 分布式集群与生产诊断 · Distribution、Mnesia/pg 与 Trace Sessions
+    对象、类与字节码容器: 对象、类与字节码容器 · 紧凑对象头、Metaspace、String/Map 与 AOT Cache
+    解释执行与分层 JIT: 解释执行与分层 JIT · 模板解释器、C1/C2、逃逸分析与逆优化
+    内存模型、锁与虚拟线程: 内存模型、锁与虚拟线程 · JMM、LockStack、AQS 与虚拟线程
+    内存布局、Safepoint 与垃圾回收: 内存布局、Safepoint 与垃圾回收 · TLAB、Handshake、G1、ZGC 与 Shenandoah
+    堆外内存、I/O 与跨语言边界: 堆外内存、I/O 与跨语言边界 · DirectByteBuffer、epoll、JNI 与 FFM
+    观测、剖析与生产排障: 观测、剖析与生产排障 · JFR 采样、NMT/cgroup、jcmd 与 async-profiler
   social:
     - icon: fontawesome/brands/github
       link: https://github.com/zyaochen
