@@ -1,0 +1,64 @@
+{
+  "type": "matrix_diff",
+  "title": "原生JFR协作采样与async-profiler四维能力对比",
+  "subtitle": "OpenJDK 27 内置 JFR（JEP 518/509）与 async-profiler v4.6 在安全、覆盖面与运维成本上的分工",
+  "badge": "工具选型对照",
+  "width": 1260,
+  "name_col_title": "评估维度",
+  "name_col_width": 200,
+  "columns": ["JFR 协作采样（JEP 518）", "JFR CPU-Time（JEP 509）", "async-profiler v4.6"],
+  "col_weights": [1.1, 1.15, 1.25],
+  "rows": [
+    {
+      "name": "采样机制与安全点",
+      "subtitle": "去偏与崩溃面",
+      "tone": "blue",
+      "cells": [
+        "外抓顶帧 + 线程局部轮询自走，PcDesc 回拨去偏，零异步栈崩溃",
+        "Linux POSIX 线程 CPU 定时器 + SIGPROF，OpenJDK 27 仍为实验态",
+        "perf_events（无权自动回退 ctimer）+ VMStructs 外部栈遍历与 SafeAccess 护栏"
+      ]
+    },
+    {
+      "name": "栈帧覆盖深度",
+      "subtitle": "Java / Native / 内核 / 虚拟线程",
+      "tone": "green",
+      "cells": [
+        "Java + 虚拟线程完整栈；Native 仅止于 JNI 边界帧，无内核帧",
+        "Java + Native 耗时精确计量；无 Linux 内核态函数栈",
+        "Java + JVM C++ + Native + 内核态全栈；还含 --nativemem 与 --nativelock"
+      ]
+    },
+    {
+      "name": "64 核信号频率",
+      "subtitle": "吞吐与可控性",
+      "tone": "amber",
+      "cells": [
+        "每周期最多 5 Java + 1 Native，固定极低开销（<1%）",
+        "速率模式恒定 500/s（每核 128ms）；固定 10ms 周期则 6400/s",
+        "默认 10ms/活跃核 = 6400/s（纯信号处理占 0.015% CPU），可调 -i 限频"
+      ]
+    },
+    {
+      "name": "动态加载与容器限制",
+      "subtitle": "JEP 451 与内核权限",
+      "tone": "purple",
+      "cells": [
+        "JDK 内建，jcmd JFR.start 零外部二进制，不触发 JEP 451 警告",
+        "JDK 内建但仅限 Linux，且与外部 itimer 剖析器冲突（抢 SIGPROF）",
+        "动态加载触发 JEP 451 警告；容器需 perf_event_paranoid<=1 或回退 ctimer"
+      ]
+    },
+    {
+      "name": "生产最佳实践定位",
+      "subtitle": "常驻 vs 深潜",
+      "tone": "ink",
+      "cells": [
+        "全天候 7x24 默认常驻黑匣子，配合 JEP 536 脱敏与 RecordingStream",
+        "Linux 生产按需开启，核验 Native 与加密/压缩热点 CPU 占比",
+        "应急深潜与性能压测首选：一次采集 CPU+Wall+Alloc+Lock 火焰图"
+      ]
+    }
+  ],
+  "note": "来源：OpenJDK 27 JEP 509/518 / async-profiler v4.6 ProfilingModes.md / calc/22.py"
+}

@@ -1,0 +1,32 @@
+{
+  "type": "state_machine",
+  "title": "NMT预初始化与MallocLimit和周期修剪状态流转",
+  "subtitle": "从 libjvm 加载前无头分配，到运行期分类熔断与避开安全点的后台 glibc 修剪",
+  "badge": "状态流转",
+  "width": 1180,
+  "row_height": 135,
+  "states": [
+    {"id": "pre", "label": "NMT_unknown", "sub": "PreInit 表记早分配", "row": 0, "col": 0, "tone": "slate"},
+    {"id": "off", "label": "NMT_off", "sub": "忽略 MallocLimit", "row": 1, "col": 0, "tone": "amber"},
+    {"id": "sum", "label": "NMT_summary", "sub": "28类计数+18B块头", "row": 0, "col": 1, "tone": "blue"},
+    {"id": "det", "label": "NMT_detail", "sub": "+4099桶4帧调用栈", "row": 1, "col": 1, "tone": "teal"},
+    {"id": "lim", "label": "MallocLimit 触发", "sub": "oom 返 NULL / fatal 崩", "row": 0, "col": 2, "tone": "red", "icon": "crash"},
+    {"id": "trim", "label": "Periodic Trim", "sub": "malloc_trim(0)", "row": 1, "col": 2, "tone": "green", "icon": "clock"}
+  ],
+  "transitions": [
+    {"from": "pre", "to": "off", "label": "pre_to_post(off)", "tone": "slate"},
+    {"from": "pre", "to": "sum", "label": "summary 模式", "tone": "blue"},
+    {"from": "pre", "to": "det", "label": "detail 模式", "tone": "teal", "curve": 18},
+    {"from": "sum", "to": "lim", "label": "超全局或分类阈值", "tone": "red"},
+    {"from": "det", "to": "lim", "label": "超阈值带调用栈", "tone": "red", "dashed": true},
+    {"from": "sum", "to": "trim", "label": "TrimInterval>0", "tone": "green", "dashed": true},
+    {"from": "trim", "to": "trim", "label": "安全点退避 250ms", "tone": "amber"}
+  ],
+  "guards_title": "运行期不变量与安全护栏（Safety Guards）",
+  "guards": [
+    "NMT 级别在参数解析后锁定，运行期 jcmd 只能查/对比，不可从 off 热切到 summary",
+    "VMError 写 hs_err 期间命中 MallocLimit 仅打告警（最多 10 次），禁止递归崩溃",
+    "NativeHeapTrimmerThread 在安全点同步期或 suspend_count>0 时等待，避免拖长 STW"
+  ],
+  "note": "依据：OpenJDK 27 memTracker.cpp、mallocTracker.cpp、mallocLimit.cpp 与 trimNativeHeap.cpp"
+}

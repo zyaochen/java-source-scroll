@@ -1,0 +1,62 @@
+{
+  "type": "matrix_diff",
+  "title": "高频jcmd命令按停顿与锁域分四级管控",
+  "subtitle": "依据 OpenJDK 27 diagnosticCommand.cpp 与底层 VM_Operation / Handshake / 互斥锁源码实核",
+  "badge": "四级分级",
+  "width": 1260,
+  "name_col_title": "停顿等级与典型命令",
+  "name_col_width": 250,
+  "columns": ["同步机制", "典型耗时量级", "主要风险点", "生产准入策略"],
+  "col_weights": [1.0, 0.8, 1.3, 1.3],
+  "rows": [
+    {
+      "name": "L0 零停顿轻读",
+      "subtitle": "VM.flags / VM.uptime / VM.native_memory",
+      "badge": "安全常驻",
+      "tone": "green",
+      "cells": [
+        "无全局 STW，仅局部计数或原子快照",
+        "微秒至数毫秒",
+        "NMT detail 模式在百万分配位点时内存略涨",
+        "允许自动化巡检与秒级基线 diff"
+      ]
+    },
+    {
+      "name": "L1 局部锁或单线程握手",
+      "subtitle": "Thread.dump_to_file / CodeHeap_Analytics",
+      "badge": "受控在线",
+      "tone": "blue",
+      "cells": [
+        "逐线程 Handshake 或持 CodeCache_lock + Compile_lock",
+        "毫秒至数秒（20 万 VT 约 4.5s）",
+        "未落盘 stdout 截断 16000 B；CodeHeap 聚合暂阻新 JIT 安装",
+        "必配落盘路径，避开冷启动高频编译窗口"
+      ]
+    },
+    {
+      "name": "L2 短全局安全点",
+      "subtitle": "Thread.print / GC.class_histogram -all",
+      "badge": "谨慎触发",
+      "tone": "amber",
+      "cells": [
+        "VM_PrintThreads + VM_FindDeadlocks 或并发堆扫 STW",
+        "数十毫秒至数秒（随线程数与堆大小涨）",
+        "漏打未挂载虚拟线程；不带 -all 的 histogram 会先做 Full GC",
+        "禁止高频轮询；大堆查直方图优先加 -all 或改用 JFR"
+      ]
+    },
+    {
+      "name": "L3 Full GC 与长 STW",
+      "subtitle": "GC.heap_dump（默认）/ GC.run",
+      "badge": "高危审批",
+      "tone": "red",
+      "cells": [
+        "默认先 Full GC 再进 VM_HeapDumper 安全点分段写盘",
+        "数秒至数十秒（64 GiB 堆 32T 约 20.9s STW）",
+        "未压缩合并期需 2 倍堆磁盘峰值，极易 ENOSPC 与探针摘流",
+        "摘流后执行，必配 -gz=1 与磁盘 2.2 倍余量校验"
+      ]
+    }
+  ],
+  "note": "来源：OpenJDK 27 diagnosticCommand.cpp / heapDumper.cpp / threadService.cpp / codeHeapState.cpp"
+}

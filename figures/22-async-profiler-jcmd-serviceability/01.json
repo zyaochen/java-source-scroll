@@ -1,0 +1,67 @@
+{
+  "type": "evolution_chain",
+  "title": "Serviceability四代演进：从STW取证到无偏流式观测",
+  "subtitle": "从 JDK 6 Attach v1 阻塞快照到 JDK 27 分段转储、Handshake 快照、JEP 451 与无偏采样",
+  "badge": "JDK 6 → 27",
+  "width": 1240,
+  "cols": 4,
+  "steps": [
+    {
+      "era": "JDK 6–8",
+      "title": "Attach v1 与全局 STW",
+      "problem": "jstack/jmap 依赖安全点，3 参数 3092 B 帧受限",
+      "breakthrough": "jcmd 统一 DCmd 框架；SIGQUIT 按需唤起 AttachListener",
+      "new_pain": "重命令全量缓冲、大堆转储长停顿、安全点采样偏差",
+      "tone": "slate"
+    },
+    {
+      "era": "JDK 10–17",
+      "title": "容器感知与低开销剖析",
+      "problem": "宿主机跨容器失联、/tmp 套接字 10 天被清理",
+      "breakthrough": "NSpid 解析、JEP 328 JFR、JEP 331 TLAB 采样、套接字自愈",
+      "new_pain": "动态代理无管控、虚拟线程尚未结构化观测",
+      "tone": "amber"
+    },
+    {
+      "era": "JDK 21–24",
+      "title": "代理管控与分段转储",
+      "problem": "百万虚拟线程与大堆转储拖垮延迟，任意热插代理风险高",
+      "breakthrough": "JEP 451 动态代理警告、分段堆转储降 71–83% STW、Attach v2 256 KiB",
+      "new_pain": "长输出仍整包缓存，安全点采样偏差未在内置工具收敛",
+      "tone": "blue"
+    },
+    {
+      "era": "JDK 25–27",
+      "title": "流式输出与无偏采样协同",
+      "problem": "多维火焰图与内建观测割裂，动态重定义曾清空全量 JIT",
+      "breakthrough": "streaming 默认开启、Handshake 线程树、AlwaysRecordEvolDependencies、JEP 518/509",
+      "new_pain": "JEP 509 仍为 Linux 实验态，内核+Native 剖析仍倚重 async-profiler v4",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "内置常驻链路（jcmd + JFR）",
+      "detail": "零外部依赖、JEP 518 协作去偏 + Thread.dump_to_file 虚拟线程树",
+      "tone": "blue"
+    },
+    {
+      "title": "外部深潜链路（async-profiler v4）",
+      "detail": "perf_events/ctimer + VMStructs 栈遍历，全覆盖 CPU/Wall/Alloc/Lock/Native",
+      "tone": "green"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "安全边界",
+      "text": "OpenJDK 27 默认保留 EnableDynamicAgentLoading=true 但输出 JEP 451 警告",
+      "tone": "amber"
+    },
+    {
+      "title": "未来方向",
+      "text": "JEP 528（Candidate）计划把死后核心转储分析统一纳入 jcmd",
+      "tone": "purple"
+    }
+  ],
+  "note": "来源：OpenJDK 27 attachListener.hpp / heapDumper.cpp / jvmtiAgent.cpp / JEP 331, 451, 509, 518, 528"
+}

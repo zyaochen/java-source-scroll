@@ -1,0 +1,45 @@
+{
+  "type": "quorum_ring",
+  "title": "RSS为何高于堆加NMT：五层边界与glibc盲区",
+  "subtitle": "NMT 仅覆盖 HotSpot 自身包装的分配，宿主机核数驱动的 glibc Arena 与页缓存处于统计之外",
+  "badge": "归属边界",
+  "mode": "quorum",
+  "width": 1200,
+  "body_height": 500,
+  "center_label": "容器 cgroup\nmemory.current",
+  "center_sub": "OOMKilled 137 裁决口径",
+  "nodes": [
+    {"id": "heap", "label": "Java Heap", "tag": "-Xmx / mtJavaHeap", "angle": -135, "r_scale": 0.94, "tone": "blue"},
+    {"id": "nmt_vm", "label": "HotSpot 非堆", "tag": "Meta/Code/GC/Stack", "angle": -65, "r_scale": 0.94, "tone": "blue"},
+    {"id": "direct", "label": "Direct/Mapped", "tag": "Bits / Unsafe 分配", "angle": 0, "r_scale": 0.96, "tone": "teal"},
+    {"id": "glibc", "label": "glibc Arenas", "tag": "8×宿主机核×64 MiB", "angle": 65, "r_scale": 0.96, "tone": "red", "icon": "crash"},
+    {"id": "jni", "label": "JNI / FFM 原生", "tag": "zlib/RocksDB/SSL", "angle": 135, "r_scale": 0.96, "tone": "amber"},
+    {"id": "pagecache", "label": "Page Cache", "tag": "memory.stat file", "angle": 195, "r_scale": 0.96, "tone": "slate"}
+  ],
+  "groups": [
+    {"label": "NMT 可见域 (os::malloc + mmap)", "members": ["heap", "nmt_vm"], "tone": "blue"},
+    {"label": "NMT 盲区 (直调 libc/内核)", "members": ["glibc", "jni", "pagecache"], "tone": "red"}
+  ],
+  "edges": [
+    {"from": "nmt_vm", "to": "glibc", "label": "free 后滞留空闲页", "tone": "red", "dashed": true},
+    {"from": "jni", "to": "glibc", "label": "绕过 os::malloc", "tone": "amber", "dashed": true}
+  ],
+  "side_notes": [
+    {
+      "title": "对账口径",
+      "text": "cgroup memory.current = anon(RSS) + file(PageCache) + kernel slab",
+      "tone": "blue"
+    },
+    {
+      "title": "核数陷阱",
+      "text": "64 核宿主机上限 512 Arena；48 活跃区留 24 MiB 即藏 1,152 MiB",
+      "tone": "red"
+    },
+    {
+      "title": "破盲工具",
+      "text": "jcmd System.map + System.native_heap_info + smaps_rollup",
+      "tone": "green"
+    }
+  ],
+  "note": "依据：OpenJDK 27 memMapPrinter.cpp、cgroupV2Subsystem_linux.cpp、Presto #8993 与 calc/21.py"
+}

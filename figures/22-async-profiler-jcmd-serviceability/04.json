@@ -1,0 +1,30 @@
+{
+  "type": "spacetime",
+  "title": "两阶段分段堆转储把合并移出安全点降七成停顿",
+  "subtitle": "JDK 22+（JDK-8306441）VM_HeapDumper 并行直写分段 + 安全点外 DumpMerger 合并",
+  "badge": "Phase 1 / 2",
+  "width": 1220,
+  "nodes": [
+    { "id": "app", "label": "业务 Java 线程", "role": "Mutators", "tone": "blue", "icon": "server" },
+    { "id": "attach", "label": "Attach Listener", "role": "HeapDumper::dump", "tone": "amber" },
+    { "id": "vm", "label": "VMThread + Workers", "role": "max(1, cpus*3/8)", "tone": "red", "icon": "bolt" },
+    { "id": "disk", "label": "文件系统 / 磁盘", "role": "分段文件 + 目标 hprof", "tone": "green" }
+  ],
+  "messages": [
+    { "from": "attach", "to": "vm", "t1": 0.6, "t2": 1.1, "label": "1. 提交 VM_HeapDumper (ZGC/Shen 先 prologue GC)", "tone": "amber" },
+    { "from": "vm", "to": "app", "t1": 1.3, "t2": 1.8, "label": "2. 进入全局 Safepoint（不带 -all 则 Full GC）", "tone": "red" },
+    { "from": "vm", "to": "disk", "t1": 2.4, "t2": 4.4, "label": "3. Phase 1 STW：多 worker 各自 1 MiB 缓冲直写分段", "tone": "red" },
+    { "from": "vm", "to": "app", "t1": 4.8, "t2": 5.3, "label": "4. 退出 Safepoint，业务线程立即恢复", "tone": "green" },
+    { "from": "vm", "to": "attach", "t1": 5.1, "t2": 5.6, "label": "5. 释放 VMThread（不阻塞后续 GC）", "tone": "blue", "dashed": true },
+    { "from": "attach", "to": "disk", "t1": 6.0, "t2": 8.4, "label": "6. Phase 2 非 STW：DumpMerger 顺序合并并删分段", "tone": "green" }
+  ],
+  "events": [
+    { "node": "app", "t": 1.8, "t2": 4.8, "label": "64 GiB 堆 32T STW 仅 20.9s（较 1T 100.6s 降 79.2%）", "tone": "red", "kind": "gc_pause", "pos": "above" },
+    { "node": "disk", "t": 7.2, "label": "合并期未压缩占用 2 倍峰值空间", "tone": "amber", "kind": "dot", "pos": "below" }
+  ],
+  "callouts": [
+    { "node": "vm", "t": 3.4, "text": "OOME 场景按 free_memory/20 MiB 限流 worker", "side": "bottom", "tone": "amber" },
+    { "node": "attach", "t": 7.4, "text": "64 GiB 堆 Phase 2 合并耗时 113.8s，业务零停顿", "side": "top", "tone": "green" }
+  ],
+  "note": "来源：OpenJDK 27 heapDumper.cpp / PR #13667（JDK-8306441）/ calc/22.py"
+}

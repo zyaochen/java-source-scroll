@@ -1,0 +1,29 @@
+{
+  "type": "spacetime",
+  "title": "4GiB容器在64核宿主机触发OOMKilled推演与止血对比",
+  "subtitle": "构造算例：治理前 NMT 3,717 MiB 仍在限额内却被 768 MiB glibc 盲区击穿；治理后净降 1,057 MiB",
+  "badge": "示意推演",
+  "width": 1240,
+  "lane_height": 90,
+  "nodes": [
+    {"id": "before", "label": "治理前 Pod", "role": "70%堆+Arena未限", "tone": "red", "icon": "crash"},
+    {"id": "kernel", "label": "cgroup v2 内核", "role": "memory.max=4096MiB", "tone": "slate", "icon": "server"},
+    {"id": "after", "label": "治理后 Pod", "role": "62.5%堆+Arena=2+Trim", "tone": "green"}
+  ],
+  "messages": [
+    {"from": "before", "to": "kernel", "t1": 1.0, "t2": 2.2, "label": "Heap 2867+非堆 850=NMT 3717 MiB", "tone": "amber"},
+    {"from": "before", "to": "kernel", "t1": 3.0, "t2": 4.2, "label": "64核宿主机32 Arena藏 768 MiB", "tone": "red"},
+    {"from": "kernel", "to": "before", "t1": 4.8, "t2": 5.8, "label": "4613 > 4096 MiB -> SIGKILL(137)", "tone": "red", "style": "drop"},
+    {"from": "after", "to": "kernel", "t1": 6.6, "t2": 7.8, "label": "Heap 2560+非堆 820=NMT 3380 MiB", "tone": "blue"},
+    {"from": "after", "to": "kernel", "t1": 8.4, "t2": 9.6, "label": "Arena=2 仅 48+缓存 128=3556 MiB", "tone": "green"}
+  ],
+  "events": [
+    {"node": "before", "t": 5.9, "label": "OOMKilled Exit 137 (+517 MiB)", "tone": "red", "kind": "crash", "pos": "above"},
+    {"node": "after", "t": 9.8, "label": "稳态 86.8%，留 540 MiB 余量", "tone": "green", "kind": "commit", "pos": "below"}
+  ],
+  "callouts": [
+    {"node": "kernel", "t": 3.6, "text": "NMT 盲区 + PageCache 128 MiB 推高 memory.current", "side": "top", "tone": "amber"},
+    {"node": "after", "t": 7.6, "text": "TrimNativeHeapInterval=60000 定时归还空闲页", "side": "bottom", "tone": "teal"}
+  ],
+  "note": "示意场景（非真实公司事故），全部数值由 calc/21.py 复算：治理前后净降 RSS 1,057 MiB"
+}

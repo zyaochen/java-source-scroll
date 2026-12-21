@@ -1,0 +1,79 @@
+{
+  "type": "matrix_diff",
+  "title": "hs_err崩溃日志五类栈帧与三类信号归因矩阵",
+  "subtitle": "结合 Problematic frame 字母、信号类型、si_addr 与 Current CompileTask，快速区分根因域",
+  "badge": "崩溃归因",
+  "name_col_title": "帧前缀 / 信号",
+  "name_col_width": 165,
+  "width": 1300,
+  "columns": [
+    "典型日志特征",
+    "首要责任归属",
+    "关键排查段",
+    "一线止血动作"
+  ],
+  "col_weights": [1.3, 1.05, 1.1, 1.25],
+  "rows": [
+    {
+      "name": "C 原生库帧",
+      "subtitle": "C [libfoo.so+0x...]",
+      "badge": "JNI/glibc",
+      "tone": "amber",
+      "cells": [
+        "SIGSEGV/SIGBUS，线程处 _thread_in_native",
+        "第三方 JNI 库、FFM 越界、musl/glibc 冲突或热覆盖 JAR",
+        "Native frames、si_addr、Dynamic libraries",
+        "禁用对应 Native 传输、禁原地覆写 JAR、核对 libc 版本"
+      ]
+    },
+    {
+      "name": "V 虚拟机帧",
+      "subtitle": "V [libjvm.so+0x...]",
+      "badge": "C2 / GC / VM",
+      "tone": "red",
+      "cells": [
+        "C2 线程报 BoolNode/PhaseIdealLoop 或 GC 空解引用",
+        "HotSpot JIT/GC 缺陷，或内存损坏 / DRAM 比特翻转",
+        "Current CompileTask、Register mapping、VM state",
+        "C2 崩溃立加 CompileCommand=exclude 绕过并升小版本"
+      ]
+    },
+    {
+      "name": "J 编译 Java 帧",
+      "subtitle": "J 4821 c2 Foo::bar",
+      "badge": "JIT nmethod",
+      "tone": "blue",
+      "cells": [
+        "指令落于 nmethod（含 % 为 OSR），常见近空地址或野指针访存",
+        "C2 误编译、Unsafe/DirectByteBuffer 悬空释放或 GC 脏引用",
+        "Instructions(pc)、MachCode（最多 3 块）、Java stack",
+        "针对单方法 CompileCommand=dontinline/exclude，核查 Unsafe 释放"
+      ]
+    },
+    {
+      "name": "v VM 生成桩",
+      "subtitle": "v ~StubRoutines / Blob",
+      "badge": "CodeBlob",
+      "tone": "teal",
+      "cells": [
+        "~StubRoutines::arraycopy / ~SafepointBlob / ~UpcallStub",
+        "向量化 Intrinsic 边界缺陷、FFM 并发竞态或非法地址入参",
+        "siginfo、Instructions、Register to memory mapping（含 NMT）",
+        "可临时 -XX:-UseAVX=2 或关闭单项 Intrinsic 验证并升级 JDK"
+      ]
+    },
+    {
+      "name": "SIGBUS / SIGILL",
+      "subtitle": "0x7 / 0x4 硬件与映射",
+      "badge": "OS / ISA",
+      "tone": "slate",
+      "cells": [
+        "BUS_ADRERR 截断 mmap 文件或 /tmp 满；ILL_ILLOPC 非法指令",
+        "mmap 底层文件变更、/tmp hsperfdata 写满或异构 CPU 跑 AOT",
+        "siginfo(si_code/si_addr)、CDS archive warning、CPU info",
+        "写临时文件原子 rename、迁出 /tmp 或清异构 AVX-512 AOT 缓存"
+      ]
+    }
+  ],
+  "note": "依据：OpenJDK 27 frame.cpp、vmError.cpp、signals_posix.cpp 与 Adoptium #1191 / PR #25627"
+}

@@ -1,0 +1,32 @@
+{
+  "type": "spacetime",
+  "title": "Dynamic Attach跨容器握手与v2流式响应全链路",
+  "subtitle": "从解析 NSpid、写触发文件、发 SIGQUIT 到 SO_PEERCRED 鉴权与流式回传（10s 退避）",
+  "badge": "Attach v2",
+  "width": 1220,
+  "nodes": [
+    { "id": "client", "label": "jcmd / Client", "role": "VirtualMachineImpl", "tone": "blue", "icon": "server" },
+    { "id": "proc", "label": "procfs / tmpfs", "role": "/proc/<pid>/root/tmp", "tone": "amber" },
+    { "id": "sig", "label": "Signal Dispatcher", "role": "os.cpp SIGQUIT", "tone": "purple", "icon": "bolt" },
+    { "id": "al", "label": "Attach Listener", "role": "NearMaxPriority", "tone": "green", "icon": "crown" }
+  ],
+  "messages": [
+    { "from": "client", "to": "proc", "t1": 0.6, "t2": 1.1, "label": "1. 读 NSpid 与 SigIgn/SigCgt (0b100)", "tone": "blue" },
+    { "from": "client", "to": "proc", "t1": 1.5, "t2": 2.0, "label": "2. 写 .attach_pid<ns_pid>", "tone": "amber" },
+    { "from": "client", "to": "sig", "t1": 2.4, "t2": 2.9, "label": "3. kill(pid, SIGQUIT)", "tone": "purple" },
+    { "from": "sig", "to": "proc", "t1": 3.3, "t2": 3.8, "label": "4. is_init_trigger() 验 uid", "tone": "purple", "dashed": true },
+    { "from": "sig", "to": "al", "t1": 4.1, "t2": 4.6, "label": "5. AL_NOT_INITIALIZED→INITIALIZING", "tone": "green" },
+    { "from": "al", "to": "proc", "t1": 5.0, "t2": 5.5, "label": "6. bind .tmp → chmod 0600 → rename", "tone": "green" },
+    { "from": "client", "to": "al", "t1": 6.4, "t2": 7.0, "label": "7. connect + v2 帧 (≤256 KiB, streaming=1)", "tone": "blue" },
+    { "from": "al", "to": "client", "t1": 7.8, "t2": 8.6, "label": "8. SO_PEERCRED 放行 → attachStream 流式回传", "tone": "green" }
+  ],
+  "events": [
+    { "node": "client", "t": 5.8, "label": "100ms 步长轮询(14 步/10.5s)", "tone": "amber", "kind": "dot", "pos": "above" },
+    { "node": "al", "t": 7.3, "label": "DCmd::Executor 分派", "tone": "green", "kind": "commit", "pos": "below" }
+  ],
+  "callouts": [
+    { "node": "client", "t": 3.2, "text": "过 5500ms 未见套接字将重发第 2 次 SIGQUIT", "side": "top", "tone": "amber" },
+    { "node": "proc", "t": 7.2, "text": "rename 导致 /proc/net/unix 仍记 .tmp 路径", "side": "bottom", "tone": "red" }
+  ],
+  "note": "来源：OpenJDK 27 attachListener.cpp / os.cpp / VirtualMachineImpl.java / calc/22.py"
+}

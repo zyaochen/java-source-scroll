@@ -1,0 +1,58 @@
+{
+  "type": "log_tape",
+  "title": "NMT 双轨追踪结构：18字节块头与红黑树映射",
+  "subtitle": "C-Heap 靠 16 B MallocHeader + 2 B 尾金丝雀记数，虚存靠 VMATree 红黑树维护区间状态",
+  "badge": "内存结构",
+  "width": 1220,
+  "panels": [
+    {
+      "label": "轨道 A：os::malloc 块布局（64 位 LP64，mallocHeader.hpp）",
+      "callout": "每块附加 16 B 头 + 2 B 尾 = 18 B；经 glibc 16 B 对齐后小块净增 16 B 或 32 B",
+      "replicas": [
+        {
+          "label": "Post-Init 常规块",
+          "role": "summary / detail",
+          "tone": "blue",
+          "entries": [
+            {"idx": "0..7", "term": "8 B", "cmd": "_size", "state": "committed"},
+            {"idx": "8..11", "term": "4 B", "cmd": "_mst_marker", "state": "committed"},
+            {"idx": "12..13", "term": "2 B", "cmd": "_mem_tag+pad", "state": "committed"},
+            {"idx": "14..15", "term": "2 B", "cmd": "0xE99E 头哨", "state": "normal"},
+            {"idx": "16..", "term": "user", "cmd": "Payload 16B对齐", "state": "normal"},
+            {"idx": "end", "term": "2 B", "cmd": "0xE88E 尾哨", "state": "conflict"}
+          ]
+        },
+        {
+          "label": "NMTPreInit 早块",
+          "role": "参数解析前约300-500块",
+          "tone": "amber",
+          "entries": [
+            {"idx": "表项头", "term": "24 B", "cmd": "next+size+ptr", "state": "normal"},
+            {"idx": "无NMT头", "term": "0 B", "cmd": "不减16B免崩", "state": "committed"},
+            {"idx": "Payload", "term": "user", "cmd": "原始 malloc 块", "state": "normal"},
+            {"idx": "释放时", "term": "查表", "cmd": "开放哈希表判别", "state": "normal"}
+          ]
+        }
+      ]
+    },
+    {
+      "label": "轨道 B：VMATree 红黑树虚拟内存边界点（vmatree.hpp，状态 0/1/3）",
+      "callout": "仅在地址状态跳变处插节点，较旧 O(N) 链表响应提速约 40 倍（PR #20425）",
+      "replicas": [
+        {
+          "label": "地址空间边界点",
+          "role": "RBTree 节点流",
+          "tone": "green",
+          "entries": [
+            {"idx": "0x0", "term": "S=0", "cmd": "Released", "state": "ghost"},
+            {"idx": "Heap基址", "term": "S=1", "cmd": "Reserved mtJavaHeap", "state": "normal"},
+            {"idx": "已提交区", "term": "S=3", "cmd": "Committed mtJavaHeap", "state": "committed"},
+            {"idx": "栈区底", "term": "S=3", "cmd": "mtThreadStack 懒扫描", "state": "committed"},
+            {"idx": "末边界", "term": "S=0", "cmd": "Released 归零", "state": "ghost"}
+          ]
+        }
+      ]
+    }
+  ],
+  "note": "依据：OpenJDK 27 mallocHeader.hpp、nmtPreInit.hpp、vmatree.hpp、virtualMemoryTracker.cpp 与 calc/21.py"
+}

@@ -1,0 +1,32 @@
+{
+  "type": "state_machine",
+  "title": "JVMTI能力与事件激活触发三档JIT退化路径",
+  "subtitle": "OpenJDK 27 jvmtiManageCapabilities.cpp 与 jvmtiEventController.cpp 精确状态迁移",
+  "badge": "45 项能力",
+  "width": 1220,
+  "row_height": 145,
+  "states": [
+    { "id": "full", "label": "全速 C2 执行", "sub": "EvolDeps=true (JDK 27)", "row": 0, "col": 0, "tone": "green", "icon": "bolt" },
+    { "id": "sample", "label": "低开销采样态", "sub": "SampledObjectAlloc / CompiledLoad", "row": 0, "col": 1, "tone": "blue" },
+    { "id": "redef", "label": "精确依赖失效", "sub": "can_retransform_classes", "row": 0, "col": 2, "tone": "amber" },
+    { "id": "flush", "label": "全量 nmethod 清空", "sub": "JDK 8–22 或关闭 Evol 依赖", "row": 1, "col": 2, "tone": "red", "icon": "crash" },
+    { "id": "pending", "label": "待切解释态", "sub": "pending_interp", "row": 1, "col": 0, "tone": "purple" },
+    { "id": "interp", "label": "纯解释退化态", "sub": "interp_only_mode (9.4x)", "row": 1, "col": 1, "tone": "red", "icon": "zzz" }
+  ],
+  "transitions": [
+    { "from": "full", "to": "sample", "label": "仅开 always/solo 采样", "tone": "blue" },
+    { "from": "sample", "to": "redef", "label": "RetransformClasses", "tone": "amber" },
+    { "from": "redef", "to": "full", "label": "仅重编 12 个依赖方法(4.5ms)", "tone": "green", "curve": -70 },
+    { "from": "redef", "to": "flush", "label": "!all_dependencies_are_recorded", "tone": "red", "dashed": true },
+    { "from": "full", "to": "pending", "label": "开启 MethodEntry/SingleStep", "tone": "purple" },
+    { "from": "pending", "to": "interp", "label": "EnterInterpOnlyMode Handshake", "tone": "red" },
+    { "from": "interp", "to": "full", "label": "关闭全部 INTERP_EVENT_BITS", "tone": "green", "dashed": true, "curve": 24 }
+  ],
+  "guards_title": "生产优化退化守卫（OpenJDK 27 核实）",
+  "guards": [
+    "MethodEntry / MethodExit / SingleStep / FieldAccess / FieldModification 属 INTERP_EVENT_BITS，会逆优化目标线程栈上全部编译帧（虚拟线程延至 mount/unmount 切入）",
+    "always_solo 仅 2 项（can_suspend 与 can_generate_sampled_object_alloc_events），同进程只能由单个 Agent 独占",
+    "OpenJDK 27 默认 AlwaysRecordEvolDependencies=true，动态热改类仅淘汰关联 nmethod 而非清空全量 CodeCache"
+  ],
+  "note": "来源：OpenJDK 27 jvmtiManageCapabilities.cpp / jvmtiEventController.cpp / jvmtiRedefineClasses.cpp / calc/22.py"
+}

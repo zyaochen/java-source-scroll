@@ -1,0 +1,32 @@
+{
+  "type": "spacetime",
+  "title": "容器启动期cgroup v2探测与堆上限收敛时序",
+  "subtitle": "OSContainer 先判只读挂载与嵌套父限额，再按纯 quota/period 与 MaxRAMPercentage 收敛",
+  "badge": "启动时序",
+  "width": 1220,
+  "lane_height": 84,
+  "nodes": [
+    {"id": "init", "label": "OSContainer", "role": "osContainer_linux", "tone": "blue", "icon": "server"},
+    {"id": "cg", "label": "CgroupV2/Util", "role": "cgroupUtil_linux", "tone": "teal"},
+    {"id": "fs", "label": "cgroup2 fs", "role": "/sys/fs/cgroup", "tone": "slate"},
+    {"id": "ergo", "label": "GCArguments", "role": "gcArguments.cpp", "tone": "green"}
+  ],
+  "messages": [
+    {"from": "init", "to": "cg", "t1": 1.0, "t2": 2.0, "label": "create() 读 cgroup.controllers", "tone": "blue"},
+    {"from": "cg", "to": "fs", "t1": 2.4, "t2": 3.5, "label": "adjust_controller 逐级上溯至 /", "tone": "teal"},
+    {"from": "fs", "to": "cg", "t1": 4.0, "t2": 5.0, "label": "返回最小 memory.max 与 cpu.max", "tone": "slate", "dashed": true},
+    {"from": "cg", "to": "init", "t1": 5.4, "t2": 6.4, "label": "写入 20 ms CachedMetric", "tone": "teal", "dashed": true},
+    {"from": "init", "to": "ergo", "t1": 7.0, "t2": 8.2, "label": "physical_memory = mem_limit", "tone": "blue"},
+    {"from": "init", "to": "ergo", "t1": 8.6, "t2": 9.8, "label": "active_cpus = ceil(q/p)", "tone": "green"}
+  ],
+  "events": [
+    {"node": "init", "t": 0.6, "label": "UseContainerSupport=true", "tone": "blue", "pos": "above"},
+    {"node": "fs", "t": 3.5, "label": "PR #23811 不依赖 /proc/cgroups", "tone": "amber", "pos": "below"},
+    {"node": "ergo", "t": 10.2, "label": "25% 或 50%(<249.6MiB)", "tone": "green", "pos": "above"}
+  ],
+  "callouts": [
+    {"node": "cg", "t": 5.8, "text": "PR #7666 停用 cpu.shares 算核数", "side": "top", "tone": "amber"},
+    {"node": "ergo", "t": 9.0, "text": "显式百分比超约 32 GiB 关压缩指针", "side": "bottom", "tone": "red"}
+  ],
+  "note": "依据：OpenJDK 27 osContainer_linux.cpp、cgroupUtil_linux.cpp、gcArguments.cpp、PR #17198/#23811 与 calc/21.py"
+}

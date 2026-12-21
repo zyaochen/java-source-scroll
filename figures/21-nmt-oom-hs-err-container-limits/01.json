@@ -1,0 +1,67 @@
+{
+  "type": "evolution_chain",
+  "title": "JVM 原生内存与容器治理的四代演进路线",
+  "subtitle": "从 JDK 8 忽略容器边界，到 JDK 27 具备红黑树 NMT、cgroup v2 与主动修剪",
+  "badge": "演进链",
+  "cols": 2,
+  "width": 1180,
+  "steps": [
+    {
+      "era": "JDK 8 早期",
+      "title": "宿主机视角与手工估算",
+      "problem": "JVM 直读 /proc/meminfo 与宿主机核数，容器 Pod 频发 Exit 137",
+      "breakthrough": "8u191 引入 UseContainerSupport，读 cgroup v1 限额",
+      "new_pain": "不识 cgroup v2，cpu.shares 误算核数，glibc Arena 碎片无工具可视",
+      "tone": "slate"
+    },
+    {
+      "era": "JDK 15–19",
+      "title": "cgroup v2 适配与剔除 cpu.shares",
+      "problem": "云原生节点迁至 cgroup v2，且 K8s CPU requests 误触发核数收缩",
+      "breakthrough": "解析 memory.max 与 cpu.max，PR #7666 停用 cpu.shares 算核数",
+      "new_pain": "嵌套父 cgroup 限额漏检，NMT 链表查询耗时高且无法自检熔断",
+      "tone": "blue"
+    },
+    {
+      "era": "JDK 20–24",
+      "title": "MallocLimit、主动修剪与 System.map",
+      "problem": "原生泄漏无护栏，glibc 释放不归还内核，smaps 与 NMT 割裂",
+      "breakthrough": "MallocLimit 熔断、TrimNativeHeapInterval 修剪、System.map 标注与嵌套遍历",
+      "new_pain": "Kernel 6.12 弱化 /proc/cgroups 仍可致容器探测静默回退宿主机",
+      "tone": "teal"
+    },
+    {
+      "era": "JDK 25–27",
+      "title": "VMATree 红黑树与 G1 过载护栏",
+      "problem": "旧 NMT 虚存链表遍历慢、Kernel 6.12 探测失灵、G1 缺 GC 过载熔断",
+      "breakthrough": "RBTree 提速约 40 倍、cgroup.controllers 解耦探测、G1 接入 98%/2% 过载检查",
+      "new_pain": "第三方 JNI 与 glibc 分配仍处 NMT 盲区，需配 MALLOC_ARENA_MAX 协同",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "低侵入线上观测组合",
+      "detail": "NativeMemoryTracking=summary + jcmd System.map + TrimNativeHeapInterval=60000",
+      "tone": "green"
+    },
+    {
+      "title": "泄漏定位与硬熔断组合",
+      "detail": "NativeMemoryTracking=detail + baseline/detail.diff + MallocLimit=<tag>:<size>:fatal",
+      "tone": "amber"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "关键事实",
+      "text": "OpenJDK 27 默认 MaxRAMPercentage=25.0，但生产容器常设为 60%–72%",
+      "tone": "blue"
+    },
+    {
+      "title": "高频盲区",
+      "text": "NMT 只截获 HotSpot os::malloc/mmap，不含 glibc Arena 碎片与 JNI 直调",
+      "tone": "red"
+    }
+  ],
+  "note": "依据：OpenJDK 27 (jdk-27.0.1.1-ga) nmt/、os/linux/cgroup* 与 PR #7666/#14781/#16301/#17198/#20425/#23811/#27950"
+}

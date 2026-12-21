@@ -1,0 +1,29 @@
+{
+  "type": "decision_tree",
+  "title": "八类JVM内存溢出快速分诊树：从报错串定位根因",
+  "subtitle": "先区分外部内核强杀（Exit 137）与 JVM 内部抛错，再按七类 OutOfMemoryError 逐层收敛",
+  "badge": "OOM 分诊树",
+  "width": 1280,
+  "nodes": [
+    {"id": "root", "kind": "question", "label": "进程异常退出或抛 OOME？", "detail": "先查退出码与 dmesg / 日志", "tone": "blue"},
+    {"id": "k137", "kind": "antipattern", "label": "8. 容器 OOMKilled (Exit 137)", "detail": "无 Java OOME/hs_err；查 memory.events 与 System.map", "tone": "red"},
+    {"id": "in_jvm", "kind": "question", "label": "属于堆内 GC 还是堆外/OS？", "detail": "读取 OutOfMemoryError 报错串", "tone": "blue"},
+    {"id": "heap_q", "kind": "question", "label": "堆内：单次失败还是 GC 颠簸？", "detail": "对照 GC 日志耗时与数组长度", "tone": "teal"},
+    {"id": "off_q", "kind": "question", "label": "堆外：类元空间、Direct 还是线程？", "detail": "查 NMT / Bits / pthread 返回码", "tone": "amber"},
+    {"id": "o1", "kind": "recommend", "label": "1. Java heap space / 7. 数组超限", "detail": "堆满抓 hprof；数组超 2,147,483,645 查入参", "tone": "blue"},
+    {"id": "o2", "kind": "recommend", "label": "2. GC overhead limit exceeded", "detail": "连续 5 次 GC 耗时 >=98% 且回收 <2%（含 JDK 27 G1）", "tone": "amber"},
+    {"id": "o34", "kind": "recommend", "label": "3. Metaspace / 4. Compressed class", "detail": "查类加载器泄漏；CCS 默认 1 GiB，Metaspace 默认无上限", "tone": "teal"},
+    {"id": "o56", "kind": "recommend", "label": "5. Direct buffer / 6. 无法建线程", "detail": "Direct 查 DisableExplicitGC；线程查 pids.max/max_map_count", "tone": "green"}
+  ],
+  "edges": [
+    {"from": "root", "to": "k137", "label": "Exit 137 / SIGKILL", "tone": "red"},
+    {"from": "root", "to": "in_jvm", "label": "抛 OutOfMemoryError", "tone": "blue"},
+    {"from": "in_jvm", "to": "heap_q", "label": "Java 堆 / 数组", "tone": "teal"},
+    {"from": "in_jvm", "to": "off_q", "label": "非堆 / 原生资源", "tone": "amber"},
+    {"from": "heap_q", "to": "o1", "label": "分配失败或超 max_jint-2", "tone": "blue"},
+    {"from": "heap_q", "to": "o2", "label": "98% 耗时 & <2% 空闲", "tone": "amber"},
+    {"from": "off_q", "to": "o34", "label": "Metaspace / CCS", "tone": "teal"},
+    {"from": "off_q", "to": "o56", "label": "Direct / pthread_create", "tone": "green"}
+  ],
+  "note": "依据：OpenJDK 27 universe.cpp、g1CollectedHeap.cpp、metaspace.cpp、arrayOop.hpp、Bits.java 与 os_linux.cpp"
+}

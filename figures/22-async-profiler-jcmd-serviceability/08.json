@@ -1,0 +1,29 @@
+{
+  "type": "decision_tree",
+  "title": "线上异常症状到最小停顿诊断工具路由决策树",
+  "subtitle": "先选 L0/L1 无全局 STW 手段定位，再按需升级采样或摘流后触发 L3 堆转储",
+  "badge": "最小停顿路由",
+  "width": 1280,
+  "nodes": [
+    { "id": "root", "kind": "question", "label": "线上症状首判", "detail": "先确认 CPU / 延迟 / 内存 / 失联类别", "tone": "blue" },
+    { "id": "q_cpu", "kind": "question", "label": "CPU 冲高或尾延迟毛刺？", "detail": "区分真 CPU 忙 vs 锁/I/O 阻塞", "tone": "blue" },
+    { "id": "q_mem", "kind": "question", "label": "堆涨还是 RSS/堆外涨？", "detail": "先跑 L0 VM.native_memory diff", "tone": "amber" },
+    { "id": "q_vt", "kind": "question", "label": "线程或虚拟线程卡死？", "detail": "含大量未挂载 VirtualThread", "tone": "purple" },
+    { "id": "r_cpu", "kind": "recommend", "label": "asprof cpu+wall 或 JFR", "detail": "容器无 perf 权自动退 ctimer；勿与 JEP 509 混用 SIGPROF", "tone": "green" },
+    { "id": "r_alloc", "kind": "recommend", "label": "asprof --alloc 512k + live", "detail": "零 STW 抓分配与存活火焰图；确认泄漏后再摘流 heap_dump -gz=1", "tone": "green" },
+    { "id": "r_nmt", "kind": "recommend", "label": "VM.system_map + nativemem", "detail": "定位 glibc 碎片（trim_native_heap）或 JNI/Direct 泄漏", "tone": "green" },
+    { "id": "r_vt", "kind": "recommend", "label": "Thread.dump_to_file -format=json", "detail": "逐线程 Handshake 零全局 STW，落盘输出完整虚拟线程树与锁", "tone": "green" },
+    { "id": "anti_hd", "kind": "antipattern", "label": "禁止在线盲跑无 -gz 堆转储", "detail": "默认 Full GC + 2 倍磁盘峰值，极易 ENOSPC 与探针摘流", "tone": "red" }
+  ],
+  "edges": [
+    { "from": "root", "to": "q_cpu", "label": "CPU / RT 劣化", "tone": "blue" },
+    { "from": "root", "to": "q_mem", "label": "内存 / OOM 逼近", "tone": "amber" },
+    { "from": "root", "to": "q_vt", "label": "吞吐归零 / 卡死", "tone": "purple" },
+    { "from": "q_cpu", "to": "r_cpu", "label": "采样火焰图", "tone": "green" },
+    { "from": "q_mem", "to": "r_alloc", "label": "Java 堆持续攀升", "tone": "green" },
+    { "from": "q_mem", "to": "r_nmt", "label": "堆稳但 RSS 持续攀升", "tone": "green" },
+    { "from": "q_mem", "to": "anti_hd", "label": "直接 jcmd GC.heap_dump", "tone": "red" },
+    { "from": "q_vt", "to": "r_vt", "label": "结构化线程快照", "tone": "green" }
+  ],
+  "note": "来源：OpenJDK 27 diagnosticCommand.cpp / heapDumper.cpp / async-profiler v4.6"
+}

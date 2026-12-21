@@ -1,0 +1,69 @@
+{
+  "type": "log_tape",
+  "title": "async-profiler四维无偏采样信号与栈帧拼接剖面",
+  "subtitle": "perf_events / ctimer / wall / alloc / lock 协同 VMStructs 绕过安全点偏差与 AGCT 失败码",
+  "badge": "v4.6 采样剖面",
+  "width": 1240,
+  "panels": [
+    {
+      "label": "阶段 A：CPU 信号捕获与内核 + 原生 + Java 三层栈拼接（--cstack vm）",
+      "callout": "perf_events 抓内核与 Native 帧；VMStructs 直读 HotSpot 帧链绕开 AGCT -6（not_walkable_Java）与 GC 竞态",
+      "replicas": [
+        {
+          "label": "Kernel + Native 栈",
+          "role": "perf_events / DWARF",
+          "tone": "purple",
+          "commit_idx": 3,
+          "entries": [
+            { "idx": 1, "term": "K", "cmd": "sys_epoll_wait", "state": "committed" },
+            { "idx": 2, "term": "C", "cmd": "libz.so inflate", "state": "committed" },
+            { "idx": 3, "term": "VM", "cmd": "JNI_Critical", "state": "committed" },
+            { "idx": 4, "term": "F", "cmd": "SafeAccess 护栏", "state": "normal" }
+          ]
+        },
+        {
+          "label": "Java 栈（VMStructs）",
+          "role": "替代 AGCT (forte.cpp)",
+          "tone": "blue",
+          "commit_idx": 4,
+          "entries": [
+            { "idx": 1, "term": "J", "cmd": "Netty.channelRead", "state": "committed" },
+            { "idx": 2, "term": "J", "cmd": "Codec.decode (C2)", "state": "committed" },
+            { "idx": 3, "term": "I", "cmd": "inlined: parseHdr", "state": "committed" },
+            { "idx": 4, "term": "J", "cmd": "Zip.inflateBytes", "state": "committed" }
+          ]
+        },
+        {
+          "label": "旧 AGCT 失败样本",
+          "role": "forte.cpp 错误码",
+          "tone": "red",
+          "entries": [
+            { "idx": 1, "term": "-2", "cmd": "GC_active", "state": "conflict" },
+            { "idx": 2, "term": "-6", "cmd": "not_walkable_Java", "state": "conflict" },
+            { "idx": 3, "term": "-9", "cmd": "ticks_deopt", "state": "conflict" },
+            { "idx": 4, "term": "VT", "cmd": "WalkCont::skip", "state": "ghost" }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "阶段 B：四维事件统一落盘单份 JFR（asprof -e cpu --wall 200ms --alloc 512k --lock 10us -f app.jfr）",
+      "callout": "64 核活跃 + 2000 线程 + 2 GiB/s 分配：合并 20496 样本/s，5 分钟 JFR 约 140.7 MiB，jfrconv 一键出火焰图",
+      "replicas": [
+        {
+          "label": "统一 JFR 事件流",
+          "role": "Execution / Wall / Alloc / Lock",
+          "tone": "green",
+          "commit_idx": 4,
+          "entries": [
+            { "idx": 1, "term": "CPU", "cmd": "10ms (6400/s)", "state": "committed" },
+            { "idx": 2, "term": "WALL", "cmd": "200ms (10000/s)", "state": "committed" },
+            { "idx": 3, "term": "ALLOC", "cmd": "512KiB (4096/s)", "state": "committed" },
+            { "idx": 4, "term": "LOCK", "cmd": "10us + pthread", "state": "committed" }
+          ]
+        }
+      ]
+    }
+  ],
+  "note": "来源：OpenJDK 27 forte.cpp / async-profiler v4.6 ProfilingModes.md / calc/22.py"
+}

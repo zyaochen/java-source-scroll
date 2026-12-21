@@ -1,0 +1,72 @@
+{
+  "type": "matrix_diff",
+  "title": "容器规格与非堆开销决定MaxRAMPercentage安全上限",
+  "subtitle": "小容器固定开销占比高，2 GiB 至 16 GiB 容器的安全堆占比随规格从 50.0% 递升至 71.9%",
+  "badge": "预算矩阵",
+  "name_col_title": "容器内存限额",
+  "name_col_width": 160,
+  "width": 1220,
+  "columns": [
+    "推荐堆上限 (占比)",
+    "Meta + CodeCache",
+    "Direct + 线程栈 RSS",
+    "GC 原生 + glibc 上限",
+    "合计估算与安全余量"
+  ],
+  "col_weights": [1.1, 1.0, 1.15, 1.15, 1.25],
+  "rows": [
+    {
+      "name": "2 GiB Pod",
+      "subtitle": "2,048 MiB",
+      "badge": "小规格",
+      "tone": "amber",
+      "cells": [
+        "1,024 MiB (50.0%)",
+        "192 + 128 MiB",
+        "128 + 37.5 MiB (150 线程)",
+        "120 + 64 MiB (Arena=2)",
+        "1,693.5 MiB · 余 354.5 MiB (17.3%)"
+      ]
+    },
+    {
+      "name": "4 GiB Pod",
+      "subtitle": "4,096 MiB",
+      "badge": "主流微服务",
+      "tone": "blue",
+      "cells": [
+        "2,560 MiB (62.5%)",
+        "256 + 240 MiB",
+        "256 + 62.5 MiB (250 线程)",
+        "256 + 64 MiB (Arena=2)",
+        "3,694.5 MiB · 余 401.5 MiB (9.8%)"
+      ]
+    },
+    {
+      "name": "8 GiB Pod",
+      "subtitle": "8,192 MiB",
+      "badge": "中高吞吐",
+      "tone": "teal",
+      "cells": [
+        "5,632 MiB (68.8%)",
+        "384 + 240 MiB",
+        "512 + 100.0 MiB (400 线程)",
+        "560 + 96 MiB (Arena=4)",
+        "7,524.0 MiB · 余 668.0 MiB (8.2%)"
+      ]
+    },
+    {
+      "name": "16 GiB Pod",
+      "subtitle": "16,384 MiB",
+      "badge": "大堆节点",
+      "tone": "green",
+      "cells": [
+        "11,776 MiB (71.9%)",
+        "512 + 240 MiB",
+        "1,024 + 150.0 MiB (600 线程)",
+        "1,180 + 128 MiB (Arena=4)",
+        "15,010.0 MiB · 余 1,374.0 MiB (8.4%)"
+      ]
+    }
+  ],
+  "note": "依据：calc/21.py（G1 GC、每线程栈实际 RSS 约 256 KiB、已设 MALLOC_ARENA_MAX=2..4；余量承接 Page Cache 与突发峰值）"
+}

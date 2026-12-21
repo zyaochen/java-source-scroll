@@ -1,0 +1,39 @@
+{
+  "type": "quorum_ring",
+  "title": "容器命名空间与宿主机Attach权限故障域隔离",
+  "subtitle": "对照 systemd #20635 与 OpenJDK PR #19055（JDK-8327114）：PID、Mount 与 UID 三重边界",
+  "badge": "三层隔离域",
+  "mode": "quorum",
+  "width": 1240,
+  "body_height": 470,
+  "nodes": [
+    { "id": "jvm", "label": "目标 JVM 进程", "tag": "ns_pid=1 / uid=1000", "x": 0.48, "y": 0.50, "tone": "blue", "icon": "crown" },
+    { "id": "sock", "label": "容器内 /tmp/.java_pid1", "tag": "bind .tmp → rename", "x": 0.24, "y": 0.20, "tone": "green" },
+    { "id": "kdbg", "label": "K8s Debug 容器", "tag": "pid==ns_pid 但 /tmp 隔离", "x": 0.72, "y": 0.20, "tone": "amber", "icon": "server" },
+    { "id": "host", "label": "宿主机 jcmd", "tag": "host_pid=17734 / 需 PTRACE", "x": 0.74, "y": 0.74, "tone": "purple", "icon": "server" },
+    { "id": "tmpd", "label": "systemd-tmpfiles", "tag": "10 天误删 rename 套接字", "x": 0.26, "y": 0.74, "tone": "red", "icon": "crash" }
+  ],
+  "groups": [
+    { "label": "容器 Mount Namespace（私有 /tmp）", "members": ["jvm", "sock"], "tone": "blue" },
+    { "label": "共享 PID Namespace（pid==ns_pid）", "members": ["jvm", "kdbg"], "tone": "amber" }
+  ],
+  "edges": [
+    { "from": "jvm", "to": "sock", "label": "chmod 0600 + SO_PEERCRED", "tone": "green" },
+    { "from": "kdbg", "to": "sock", "label": "JDK 24+ 查 /proc/1/root/tmp", "tone": "amber", "dashed": true },
+    { "from": "host", "to": "jvm", "label": "读 NSpid + kill(SIGQUIT)", "tone": "purple" },
+    { "from": "tmpd", "to": "sock", "label": "/proc/net/unix 仅见 .tmp → 误删", "tone": "red", "dashed": true }
+  ],
+  "side_notes": [
+    {
+      "title": "排障要领 1（K8s Debug）",
+      "text": "共享 PID 但挂载隔离时需匹配 UID 或授 SYS_PTRACE 访问 /proc/<pid>/root/tmp",
+      "tone": "amber"
+    },
+    {
+      "title": "排障要领 2（长运行节点）",
+      "text": "在 /etc/tmpfiles.d/ 排除 .java_pid* 与 hsperfdata_*，启动配 -XX:+StartAttachListener",
+      "tone": "red"
+    }
+  ],
+  "note": "来源：systemd #20635 / OpenJDK PR #19055（JDK-8327114）/ VirtualMachineImpl.java"
+}
