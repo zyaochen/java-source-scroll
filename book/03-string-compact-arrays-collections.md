@@ -379,11 +379,6 @@ OpenJDK 27 通过 `@AOTRuntimeSetup` 的 `runtimeSetup()` 在启动时为 `@Stab
   - [JVM-04｜对象、类与字节码容器｜CDS 归档、AOT Cache 与 Project Leyden 启动预热加速](./04-aot-cache-cds-leyden.md)
   - [JVM-09｜内存模型、锁与虚拟线程｜Java 内存模型 JMM、volatile 屏障、VarHandle 与伪共享](./09-jmm-happens-before-volatile-varhandle.md)
   - [JVM-10｜内存模型、锁与虚拟线程｜synchronized 演进：从偏向锁退役到 LockStack 轻量锁与 ObjectMonitor](./10-synchronized-lockstack-objectmonitor.md)
-- **兄弟书跨语言对照**：
-  - [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/)（对照 Go UTF-8 `string` 切片头与 SwissTable / `sync.Map`）
-  - [Python 源码长卷](https://zyaochen.github.io/python-source-scroll/)（对照 CPython PEP 393 三档紧凑 Unicode 与紧凑有序 `dict`）
-  - [Rust 源码长卷](https://zyaochen.github.io/rust-source-scroll/)（对照 Rust UTF-8 `String` 与 `HashBrown` SIMD 开放寻址表）
-  - [SRE-Runtime](https://zyaochen.github.io/sre-runtime/)（多语言进程原生内存 RSS 与容器 OOM 治理）
 
 ---
 

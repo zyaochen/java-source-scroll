@@ -414,12 +414,6 @@ while (spills) {
   - [JVM-06｜解释执行与分层 JIT｜分层编译五级状态机、MethodData 剖析与 CodeCache 治理](./06-tiered-compilation-c1-profiling.md)（C2 消费的 MDO 类型/分支剖析来源与 `non-profiled` 落盘治理）
   - [JVM-08｜解释执行与分层 JIT｜逆优化（Uncommon Trap）、栈上替换 OSR 与 Intrinsic 向量化](./08-deoptimization-osr-intrinsics.md)（`SafePointScalarObjectNode` 逆优化重建、`UseLoopPredicate` 失败退化与 SuperWord 向量化深挖）
   - [JVM-13｜内存布局、Safepoint 与垃圾回收｜TLAB 指针碰撞、TTSP 停顿根因与线程局部 Handshake](./13-tlab-allocation-safepoint-handshake.md)（TLAB 快路径与 Loop Strip Mining 治理 TTSP）
-- **兄弟书在线对照**：
-  - [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/)（对比 Go AOT 逃逸分析与真栈分配同 HotSpot JIT 标量替换的分野）
-  - [Rust 源码长卷](https://zyaochen.github.io/rust-source-scroll/)（对比 Rust 所有权零开销值语义与 LLVM CFG/SSA 优化）
-  - [Python 源码长卷](https://zyaochen.github.io/python-source-scroll/)（对比 CPython 3.15 字节码特化/微型追踪 JIT 与 HotSpot C2 全图优化）
-  - [SRE-Runtime](https://zyaochen.github.io/sre-runtime/)（多语言进程运行时 JIT 预热与分配率生产治理）
-  - [SRE-System](https://zyaochen.github.io/sre-system/)（x86_64/ARM64 分支预测、iCache 局部性与寄存器压力底层机制）
 
 ---
 

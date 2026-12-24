@@ -411,8 +411,6 @@ vmop                    [threads: total initially_running wait_to_block]
   - [JVM-12｜Virtual Threads 与 Continuation](./12-virtual-threads-continuations-pinning.md)：JEP 491 栈块冻结与恢复全流程。
   - [JVM-13｜Safepoint、TTSP 与 Handshake](./13-tlab-allocation-safepoint-handshake.md)：线程局部握手与 TTSP 放大机理。
   - [JVM-20｜JFR 事件引擎](./20-jfr-cooperative-cpu-sampling.md) 与 [JVM-21｜NMT 与八类 OOM](./21-nmt-oom-hs-err-container-limits.md)：`JavaMonitorEnter` 与 `mtObjectMonitor` 观测内核。
-- **兄弟书在线对照**：
-  - [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/)（Go `sync.Mutex` 正常/饥饿双模式）、[Rust 源码长卷](https://zyaochen.github.io/rust-source-scroll/)（`futex` 零堆分配互斥锁）、[Python 源码长卷](https://zyaochen.github.io/python-source-scroll/)（CPython 3.15 无 GIL `PyMutex` 1 字节锁）、[SRE-Runtime](https://zyaochen.github.io/sre-runtime/) 与 [SRE-System](https://zyaochen.github.io/sre-system/)（OS `futex` 队列与容器 RSS 治理）。
 
 ## 参考文献
 

@@ -373,8 +373,6 @@ Eclipse MAT 堆转储核验显示：181 GB 总堆中存活对象仅 112 GB，尚
 - [JVM-14｜内存布局、Safepoint 与垃圾回收｜GC 基础机制：三色标记、写屏障、卡表与引用类型（Reference）](./14-gc-fundamentals-cards-remembered-sets.md)：承接 TLAB/PLAB 之后的并发标记、写屏障与引用队列。
 - [JVM-19｜堆外内存、I/O 与跨语言边界｜JNI 临界区陷阱与 Foreign Function & Memory API（FFM）](./19-jni-ffm-memory-segment-linker.md)：深挖 `GetPrimitiveArrayCritical`、`ScopedMemoryAccess` 握手与 FFM 跨界优化。
 - [JVM-20｜观测、剖析与生产排障｜JFR 零开销事件引擎、协作式采样与 CPU-Time Profiling](./20-jfr-cooperative-cpu-sampling.md)：承接 `SafepointMechanism` 中的 JFR 协作式采样与无 Safepoint Bias 剖析。
-- [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/)：横向对照 Go `mcache` 线程本地分配与基于 `SIGURG` 的异步抢占安全点。
-- [SRE-Runtime](https://zyaochen.github.io/sre-runtime/) 与 [SRE-System](https://zyaochen.github.io/sre-system/)：跨语言运行时停顿治理，以及 Linux 页缓存写回、CFS 限流与 `futex` 调度原理。
 
 ---
 

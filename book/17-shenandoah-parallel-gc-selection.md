@@ -373,8 +373,6 @@ $$
 - [JVM-16｜内存布局、Safepoint 与垃圾回收｜分代 ZGC：染色指针、读/写屏障自愈与亚毫秒停顿边界](./16-generational-zgc-colored-pointers.md)：深入比较染色指针与 Shenandoah LRB 两条并发整理路线。
 - [JVM-18｜堆外内存、I/O 与跨语言边界｜DirectByteBuffer、Cleaner 回收、NIO Selector/epoll 与堆外泄漏治理](./18-direct-memory-nio-epoll-io.md)：从堆内 GC 走向堆外直接内存，剖析 `Bits.reserveMemory` 与 `System.gc()` 联动边界。
 - [JVM-21｜观测、剖析与生产排障｜NMT 原生内存追踪、容器 cgroup 适配、八类 OOM 与 hs_err 崩溃分析](./21-nmt-oom-hs-err-container-limits.md)：结合 NMT 与 cgroup v2 核对五大收集器在容器内的真实 RSS 与 OOMKilled 边界。
-- [SRE-Runtime 在线版](https://zyaochen.github.io/sre-runtime/)：多语言运行时（JVM / Go / Python / BEAM）内存与停顿统一治理视角。
-- [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/)：横向对照 Go 非移动并发清扫与 HotSpot 并发整理收集器的设计权衡。
 
 ---
 

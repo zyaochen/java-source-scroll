@@ -396,7 +396,6 @@ Java 启动优化沿两条路线演进：GraalVM Native Image 走「封闭世界
   - [JVM-02｜对象、类与字节码容器｜Class 文件格式、双亲委派类加载、Metaspace 与类卸载](./02-classfile-classloader-metaspace.md)：剖析 `ClassFileParser` 与 `SystemDictionary` 加载细节。
   - [JVM-06｜解释执行与分层 JIT｜分层编译五级状态机、MethodData 剖析与 CodeCache 治理](./06-tiered-compilation-c1-profiling.md)：衔接 `MethodData` 剖析槽位布局与分层状态机。
   - [JVM-16｜内存布局、Safepoint 与垃圾回收｜分代 ZGC：染色指针、读/写屏障自愈与亚毫秒停顿边界](./16-generational-zgc-colored-pointers.md)：解释 ZGC 染色指针驱动 JEP 516 流式堆的底层原因。
-- **兄弟书跨语言对照**：[Go 源码长卷](https://zyaochen.github.io/go-source-scroll/)（静态单一二进制冷启动）、[Python 源码长卷](https://zyaochen.github.io/python-source-scroll/)（`.pyc` 与 PEP 659 特化预热）、[SRE-Runtime](https://zyaochen.github.io/sre-runtime/) 与 [SRE-System](https://zyaochen.github.io/sre-system/)。
 
 ---
 

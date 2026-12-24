@@ -432,8 +432,6 @@ ForkJoinPool 64 位 volatile long ctl 位域（OpenJDK 27 ForkJoinPool.java:1109
   - [JVM-09｜内存模型、锁与虚拟线程｜Java 内存模型 JMM、volatile 屏障、VarHandle 与伪共享](./09-jmm-happens-before-volatile-varhandle.md)：`loadFence()`、`storeStoreFence()` 与 `@Contended` 硬件语义。
   - [JVM-10｜内存模型、锁与虚拟线程｜synchronized 演进：从偏向锁退役到 LockStack 轻量锁与 ObjectMonitor](./10-synchronized-lockstack-objectmonitor.md)：对照 `ParkEvent`/`LockStack` 与 AQS `Parker`/CLH 边界。
   - [JVM-12｜内存模型、锁与虚拟线程｜Virtual Threads、Continuation 冻结/解冻与 synchronized 无 Pinning 演进](./12-virtual-threads-continuations-pinning.md)：承接 `LockSupport` 虚拟线程路由与 FIFO `ForkJoinPool` 载体调度。
-- **兄弟书专题**：
-  - [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/)（GMP 工作窃取）、[Rust 源码长卷](https://zyaochen.github.io/rust-source-scroll/)（`parking_lot` 与 Tokio 窃取）、[SRE-Runtime](https://zyaochen.github.io/sre-runtime/) 与 [SRE-System](https://zyaochen.github.io/sre-system/)（Linux `futex` 与 MESI 排障）。
 
 ## 参考文献
 

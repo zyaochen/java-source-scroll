@@ -348,8 +348,6 @@ Linux `epoll(7)`[[29]](https://man7.org/linux/man-pages/man7/epoll.7.html) 规�
 - [JVM-17｜内存布局、Safepoint 与垃圾回收｜Shenandoah 并发整理、Parallel GC 吞吐极限与生产 GC 选型矩阵](./17-shenandoah-parallel-gc-selection.md)：对照各大收集器对 `System.gc()` 与 `ExplicitGCInvokesConcurrent` 的响应差异。
 - [JVM-19｜堆外内存、I/O 与跨语言边界｜JNI 临界区陷阱与 Foreign Function & Memory API（FFM）](./19-jni-ffm-memory-segment-linker.md)：深入 `Arena`、`MemorySegment`、`ScopedMemoryAccess` 与 `Linker` 原生直调。
 - [JVM-21｜观测、剖析与生产排障｜NMT 原生内存追踪、容器 cgroup 适配、八类 OOM 与 hs_err 崩溃分析](./21-nmt-oom-hs-err-container-limits.md)：串联 NMT `mtOther`、cgroup v2 `memory.max` 与八类 OOM 全局诊断。
-- [SRE-System 在线版](https://zyaochen.github.io/sre-system/)：深入 Linux 虚拟内存 VMA、Page Cache、glibc `ptmalloc2`/`jemalloc`、SG-DMA 与 `epoll` 内核实现。
-- [SRE-Runtime 在线版](https://zyaochen.github.io/sre-runtime/)：多语言进程堆外内存治理与容器 OOM Killer 防线横向对照。
 
 ---
 

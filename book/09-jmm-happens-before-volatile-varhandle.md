@@ -467,11 +467,6 @@ C2 在两处意外移除了 Acquire 屏障：
   - [JVM-07｜解释执行与分层 JIT｜C2 Sea-of-Nodes IR、内联决策、逃逸分析与标量替换](./07-c2-sea-of-nodes-escape-analysis.md)：展开 C2 逃逸分析如何消除非逃逸对象的 `MemBarStoreStore`。
   - [JVM-10｜内存模型、锁与虚拟线程｜synchronized 演进：从偏向锁退役到 LockStack 轻量锁与 ObjectMonitor](./10-synchronized-lockstack-objectmonitor.md)：承接同步边与 CAS 原语，拆解 `LockStack` 与 `ObjectMonitor`。
   - [JVM-19｜堆外内存、I/O 与跨语言边界｜JNI 临界区陷阱与 Foreign Function & Memory API（FFM）](./19-jni-ffm-memory-segment-linker.md)：详述 `MemorySegment` 与 `VarHandle` 堆外访问。
-- **兄弟书在线阅读**：
-  - [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/)：对照 Go 1.19+ 内存模型与无锁调度。
-  - [Rust 源码长卷](https://zyaochen.github.io/rust-source-scroll/)：对照 Rust `Ordering` 与所有权编译期数据竞态拦截。
-  - [SRE-System](https://zyaochen.github.io/sre-system/)：深挖 MESI、Store Buffer、NUMA 与 `perf c2c` 排障。
-  - [SRE-Runtime](https://zyaochen.github.io/sre-runtime/)：多语言运行时迁移 ARM64 与扩展性治理。
 
 ---
 

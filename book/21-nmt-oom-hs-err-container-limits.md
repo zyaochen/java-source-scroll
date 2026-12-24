@@ -336,8 +336,6 @@ v  ~StubRoutines::arraycopy / ~Blob    -> VM 动态生成桩（Intrinsic 向量�
 - [JVM-19｜堆外内存、I/O 与跨语言边界｜JNI 临界区陷阱与 Foreign Function & Memory API（FFM）](./19-jni-ffm-memory-segment-linker.md)：剖析 JNI 与 FFM 如何绕过 NMT 及引发 `C`/`v` 帧崩溃。
 - [JVM-20｜观测、剖析与生产排障｜JFR 零开销事件引擎、协作式采样与 CPU-Time Profiling](./20-jfr-cooperative-cpu-sampling.md)：结合 JFR 常驻事件与 `mtTracing` 原生内存预算。
 - [JVM-22｜观测、剖析与生产排障｜Serviceability、jcmd 诊断矩阵、JVMTI 与 async-profiler 火焰图实战](./22-async-profiler-jcmd-serviceability.md)：系统展开 Attach API、`jcmd` 全量诊断矩阵与 `async-profiler` 火焰图。
-- [SRE-Runtime](https://zyaochen.github.io/sre-runtime/) 与 [SRE-System](https://zyaochen.github.io/sre-system/)：从多语言运行时治理与 Linux 虚存/cgroup 内核视角补充跨语言排障体系。
-- [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/) 与 [Python 源码长卷](https://zyaochen.github.io/python-source-scroll/)：对照 Go `GOMEMLIMIT` 与 CPython `mimalloc` 的容器内存治理路线。
 
 ---
 

@@ -402,11 +402,6 @@ $$
   - [JVM-06｜解释执行与分层 JIT｜分层编译五级状态机、MethodData 剖析与 CodeCache 治理](./06-tiered-compilation-c1-profiling.md)（接续解释帧 `mdp` 与调用计数器溢出，拆解 Tier 0→3→4 编译升级与 CodeCache 分段治理）
   - [JVM-08｜解释执行与分层 JIT｜逆优化（Uncommon Trap）、栈上替换 OSR 与 Intrinsic 向量化](./08-deoptimization-osr-intrinsics.md)（拆解 `MutableCallSite` 目标变更与 CHA 失效后如何从编译帧展开回多个解释栈帧）
   - [JVM-12｜内存模型、锁与虚拟线程｜Virtual Threads、Continuation 冻结/解冻与 synchronized 无 Pinning 演进](./12-virtual-threads-continuations-pinning.md)（解释帧相对偏移 `locals`/`monitor_block_top` 支撑 `stackChunkOop` 零重定位冻结与解冻）
-- **兄弟书横向对照**：
-  - [Python 源码长卷](https://zyaochen.github.io/python-source-scroll/)（对照 CPython 3.15.3 字节码分派循环与 PEP 659 自适应特化内联缓存）
-  - [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/)（对照 Go 编译期生成 `itab` 接口表与 AOT 静态编译模型下的虚分派权衡）
-  - [Rust 源码长卷](https://zyaochen.github.io/rust-source-scroll/)（对照 Rust 静态单态化泛型 vs `dyn Trait` 胖指针虚表分派）
-  - [SRE-Runtime](https://zyaochen.github.io/sre-runtime/) 与 [SRE-System](https://zyaochen.github.io/sre-system/)（多语言运行时 BTB 分支预测、L1d 缓存行对齐与原生栈保护页排障手册）
 
 ---
 
