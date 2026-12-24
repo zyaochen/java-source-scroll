@@ -398,11 +398,6 @@ JEP 519/534 公布的官方基准显示：SPECjbb2015 减少 22% 堆空间占用
   - [JVM-03｜对象、类与字节码容器｜String 压缩编码、StringTable 驻留与 HashMap/ConcurrentHashMap 内核](./03-string-compact-arrays-collections.md)：展开 `String` 紧凑编码与 `HashMap$Node` 在 8 B 紧凑头下的集合内存明细。
   - [JVM-10｜内存模型、锁与虚拟线程｜synchronized 演进：从偏向锁退役到 LockStack 轻量锁与 ObjectMonitor](./10-synchronized-lockstack-objectmonitor.md)：完整拆解 `LockStack`、异步通缩与 `ObjectMonitorTable` 实现。
   - [JVM-13｜内存布局、Safepoint 与垃圾回收｜TLAB 指针碰撞、TTSP 停顿根因与线程局部 Handshake](./13-tlab-allocation-safepoint-handshake.md)：接续对象分配路径，剖析 TLAB 慢路径与 Safepoint 停顿。
-- **兄弟书跨语言对照**：
-  - [Python 源码长卷](https://zyaochen.github.io/python-source-scroll/)：对照 CPython 3.15.3 的 16 B `PyObject` 固定头与无 GIL 下的对象头取舍。
-  - [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/)：对照 Go 1.26.1 无内联对象头、靠 `mspan` 尺寸分级外置元数据的内存路线。
-  - [Rust 源码长卷](https://zyaochen.github.io/rust-source-scroll/)：对照 Rust 1.91.1 编译期单态化、零对象头与胖指针动态分派。
-  - [SRE-Runtime](https://zyaochen.github.io/sre-runtime/) 与 [SRE-System](https://zyaochen.github.io/sre-system/)：从多语言运行时治理与 CPU 缓存行/虚拟内存层深化对照。
 
 ---
 

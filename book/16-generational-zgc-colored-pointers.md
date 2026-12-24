@@ -357,10 +357,6 @@ Major Collection (Allocation Stall) 116108M(100%)->115148M(99%) 11.699s
 - [JVM-17｜内存布局、Safepoint 与垃圾回收｜Shenandoah 并发整理、Parallel GC 吞吐极限与生产 GC 选型矩阵](./17-shenandoah-parallel-gc-selection.md)：对照保留压缩指针的 Shenandoah LRB 路线，给出全场景 GC 量化选型矩阵。
 - [JVM-18｜堆外内存、I/O 与跨语言边界｜DirectByteBuffer、Cleaner 回收、NIO Selector/epoll 与堆外泄漏治理](./18-direct-memory-nio-epoll-io.md)：深挖 `DirectByteBuffer`、`MaxDirectMemorySize` 与 JNI 堆外缓冲治理方法。
 - [JVM-21｜观测、剖析与生产排障｜NMT 原生内存追踪、容器 cgroup 适配、八类 OOM 与 hs_err 崩溃分析](./21-nmt-oom-hs-err-container-limits.md)：补充 NMT `mtGC` 内存明细分析、glibc arena 与容器 OOMKill 排障框架。
-- [SRE-Runtime](https://zyaochen.github.io/sre-runtime/)：多语言线上进程运行时治理与内存水位防线。
-- [SRE-System](https://zyaochen.github.io/sre-system/)：Linux VMA、`vm.max_map_count`、透明大页与 NUMA 访存分析。
-- [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/)：对照 Go 1.26.1 非移动式三色混合写屏障与 Green Tea GC，比较并发整理与非移动分配取舍。
-- [Erlang 源码长卷](https://zyaochen.github.io/erlang-source-scroll/)：对照 BEAM 每进程独立小堆与无全局 STW 的软实时回收哲学。
 
 ---
 

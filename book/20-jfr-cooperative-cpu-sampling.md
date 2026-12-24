@@ -391,11 +391,6 @@ $$
   - [JVM-19｜堆外内存、I/O 与跨语言边界｜JNI 临界区陷阱与 Foreign Function & Memory API（FFM）](./19-jni-ffm-memory-segment-linker.md)：剖析 `_thread_in_native` 状态切换、JNI 临界区阻塞安全点及 FFM 原生调用热点。
   - [JVM-21｜观测、剖析与生产排障｜NMT 原生内存追踪、容器 cgroup 适配、八类 OOM 与 hs_err 崩溃分析](./21-nmt-oom-hs-err-container-limits.md)：系统展开 NMT 排查 `mtTracing` 堆外泄漏、`os::active_processor_count()` 的容器 cgroup 感知与崩溃日志解读。
   - [JVM-22｜观测、剖析与生产排障｜Serviceability、jcmd 诊断矩阵、JVMTI 与 async-profiler 火焰图实战](./22-async-profiler-jcmd-serviceability.md)：深入 `jcmd` Attach 协议、JVMTI 能力开销与 `async-profiler` `perf_events` 硬件/内核火焰图实战。
-- **兄弟书在线延伸**：
-  - [SRE-Observability](https://zyaochen.github.io/sre-observability/)：从分布式 Trace、Metrics 与 Continuous Profiling 融合视角探讨线上尾延迟归因。
-  - [SRE-Runtime](https://zyaochen.github.io/sre-runtime/)：多语言运行时（JVM / Go / Rust / Python）线上观测与资源边界对比。
-  - [SRE-System](https://zyaochen.github.io/sre-system/)：Linux 信号投递、`timer_create`、POSIX 时钟源与硬件 PMU 底层原理。
-  - [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/)：对照 Go 运行时 `SIGPROF` 驱动的 `runtime/pprof` 与 `runtime/trace` 设计取舍。
 
 ---
 

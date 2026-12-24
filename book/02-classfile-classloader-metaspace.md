@@ -457,10 +457,6 @@ Class (reserved=1686933KB, committed=707989KB)
   - [JVM-03｜对象、类与字节码容器｜String 压缩编码、StringTable 驻留与 HashMap/ConcurrentHashMap 内核](./03-string-compact-arrays-collections.md)（展开 `SymbolTable`/`StringTable` 驻留与 `parallelLockMap` 底层 `ConcurrentHashMap`）
   - [JVM-04｜对象、类与字节码容器｜CDS 归档、AOT Cache 与 Project Leyden 启动预热加速](./04-aot-cache-cds-leyden.md)（剖析如何将类加载与链接前移至 AOT 归档跳过冷启动解析验证）
   - [JVM-21｜观测、剖析与生产排障｜NMT 原生内存追踪、容器 cgroup 适配、八类 OOM 与 hs_err 崩溃分析](./21-nmt-oom-hs-err-container-limits.md)（展开 Metaspace 在 NMT 原生内存分布与容器 cgroup 限额中的边界）
-- **兄弟书横向对照**：
-  - [SRE-Runtime](https://zyaochen.github.io/sre-runtime/)：多语言运行时原生内存膨胀与容器 OOMKill 治理框架
-  - [Python 源码长卷](https://zyaochen.github.io/python-source-scroll/)：对比 CPython `.pyc`、`importlib` 加载器与堆内类型对象回收
-  - [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/)：对比 Go 静态链接二进制（无动态类加载与 Metaspace）的冷启动与扩展权衡
 
 ---
 

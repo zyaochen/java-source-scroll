@@ -460,11 +460,6 @@ Response serve(Request req, RequestContext ctx) throws Exception {
   - [JVM-10｜内存模型、锁与虚拟线程｜synchronized 演进：从偏向锁退役到 LockStack 轻量锁与 ObjectMonitor](./10-synchronized-lockstack-objectmonitor.md)（8 槽 `LockStack`、`ObjectMonitorTable` 外置表与三缓存行 `ObjectMonitor` 布局）
   - [JVM-11｜内存模型、锁与虚拟线程｜AQS 队列同步器、Condition、StampedLock 与 ForkJoinPool 工作窃取](./11-aqs-reentrantlock-forkjoinpool.md)（载体池 `ForkJoinPool` 奇偶队列、64 位 `ctl` 与 `ManagedBlocker` 补偿底座）
   - [JVM-13｜内存布局、Safepoint 与垃圾回收｜TLAB 指针碰撞、TTSP 停顿根因与线程局部 Handshake](./13-tlab-allocation-safepoint-handshake.md)（年轻代 `StackChunk` TLAB 分配与线程局部 Handshake）
-- **兄弟书跨运行时对照**：
-  - [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/)（Go 1.26.1 GMP 调度器、连续可增长 Goroutine 栈与信号异步抢占）
-  - [Rust 源码长卷](https://zyaochen.github.io/rust-source-scroll/)（Rust 1.91.1 无栈状态机 `async`/`Future`/`Pin` 与 Java 有栈 `Continuation` 架构对照）
-  - [Erlang 源码长卷](https://zyaochen.github.io/erlang-source-scroll/)（BEAM 4,000 归约强抢占轻量进程与每进程独立堆隔离）
-  - [SRE-Runtime](https://zyaochen.github.io/sre-runtime/)（多语言用户态协程容量规划与尾延迟排障手册）
 
 ---
 

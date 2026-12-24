@@ -417,10 +417,6 @@ PR `#27848` 将该条件修正为过滤零缩放项并补充了 `TestDoNotFilter
   - [JVM-07｜解释执行与分层 JIT｜C2 Sea-of-Nodes IR、内联决策、逃逸分析与标量替换](./07-c2-sea-of-nodes-escape-analysis.md)：前序拆解内联预算、逃逸分析与标量替换。
   - [JVM-12｜内存模型、锁与虚拟线程｜Virtual Threads、Continuation 冻结/解冻与 synchronized 无 Pinning 演进](./12-virtual-threads-continuations-pinning.md)：延伸阅读 `stackChunkOop` 与 OSR 帧布局交互（`JDK-8325469`）。
   - [JVM-13｜内存布局、Safepoint 与垃圾回收｜TLAB 指针碰撞、TTSP 停顿根因与线程局部 Handshake](./13-tlab-allocation-safepoint-handshake.md)：拆解 `DeoptimizeMarkedHandshakeClosure` 依赖的 Handshake 轮询页机制。
-- **兄弟书在线阅读**：
-  - [Python 源码长卷](https://zyaochen.github.io/python-source-scroll/)：对照 CPython 3.15.3 PEP 659 特化解释器与微操作去优化。
-  - [SRE-Runtime](https://zyaochen.github.io/sre-runtime/)：多语言进程编译退化与运行时治理。
-  - [SRE-System](https://zyaochen.github.io/sre-system/)：从 CPU 微架构深入理解 iCache、STLF 与 AVX-512 降频。
 
 ---
 

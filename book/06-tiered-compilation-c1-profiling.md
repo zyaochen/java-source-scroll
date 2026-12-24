@@ -389,10 +389,6 @@ CodeHeap 'non-nmethods':          size=8580Kb   used=1704Kb   max_used=4530Kb   
   - [JVM-05｜解释执行与分层 JIT｜模板解释器、栈帧布局、方法调用分派与 invokedynamic](./05-template-interpreter-bytecode-dispatch.md)：说明 Tier 0 解释器如何维护计数器与 `mdp` 指针写入 `MethodData`。
   - [JVM-07｜解释执行与分层 JIT｜C2 Sea-of-Nodes IR、内联决策、逃逸分析与标量替换](./07-c2-sea-of-nodes-escape-analysis.md)：展开 Tier 4 C2 如何消费 `MethodData` 档案执行内联与标量替换。
   - [JVM-08｜解释执行与分层 JIT｜逆优化（Uncommon Trap）、栈上替换 OSR 与 Intrinsic 向量化](./08-deoptimization-osr-intrinsics.md)：深入剖析 Tier 4 逆优化回退 Tier 0 的帧重建与 OSR 切换。
-- **兄弟书在线阅读**：
-  - [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/)：对照纯 AOT 静态编译运行时（Go 1.26.1）无 CodeCache 与无冷启动剖析的工程权衡。
-  - [Python 源码长卷](https://zyaochen.github.io/python-source-scroll/)：对照 CPython 3.15.3 PEP 659 自适应特化解释器与微型 JIT 的类型内联缓存演进。
-  - [SRE-Runtime](https://zyaochen.github.io/sre-runtime/)：多语言运行时预热治理、非堆内存监控与生产容量红线。
 
 ---
 

@@ -361,7 +361,6 @@ OpenJDK 27 在 `g1YoungCollector.cpp` 日志中将昔日笼统的 `(To-space Exh
 
 - **本书前序**：[JVM-13｜内存布局、Safepoint 与垃圾回收｜TLAB 指针碰撞、TTSP 停顿根因与线程局部 Handshake](./13-tlab-allocation-safepoint-handshake.md)（JEP 312 Handshake 是 JEP 522 双卡表无锁切换的底层原语）与 [JVM-14｜内存布局、Safepoint 与垃圾回收｜GC 基础机制：三色标记、写屏障、卡表与引用类型（Reference）](./14-gc-fundamentals-cards-remembered-sets.md)（SATB 写前屏障、512 B 卡表伪共享与四类引用处理链路）。
 - **本书后续**：[JVM-16｜内存布局、Safepoint 与垃圾回收｜分代 ZGC：染色指针、读/写屏障自愈与亚毫秒停顿边界](./16-generational-zgc-colored-pointers.md) 与 [JVM-17｜内存布局、Safepoint 与垃圾回收｜Shenandoah 并发整理、Parallel GC 吞吐极限与生产 GC 选型矩阵](./17-shenandoah-parallel-gc-selection.md)（当 G1 触及 STW 拷贝边界时的并发转移替代路线与全量选型矩阵）。
-- **兄弟书对照**：[SRE-Runtime](https://zyaochen.github.io/sre-runtime/)（多语言运行时垃圾回收、容器水位与尾延迟治理）与 [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/)（对照 Go 1.26.1 非搬移三色并发标记与 Green Tea GC 在碎片与停顿上的不同取舍）。
 
 ---
 

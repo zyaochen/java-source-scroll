@@ -348,12 +348,6 @@ public final class FfmBoundaryDemo {
   - 关联前篇：[JVM-12｜内存模型、锁与虚拟线程｜Virtual Threads、Continuation 冻结/解冻与 synchronized 无 Pinning 演进](./12-virtual-threads-continuations-pinning.md)
   - 关联前篇：[JVM-13｜内存布局、Safepoint 与垃圾回收｜TLAB 指针碰撞、TTSP 停顿根因与线程局部 Handshake](./13-tlab-allocation-safepoint-handshake.md)
   - 下一篇：[JVM-20｜观测、剖析与生产排障｜JFR 零开销事件引擎、协作式采样与 CPU-Time Profiling](./20-jfr-cooperative-cpu-sampling.md)
-- **兄弟书在线对照**：
-  - [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/)（Go `cgo` 切栈与 `runtime.Pinner` 对照）
-  - [Rust 源码长卷](https://zyaochen.github.io/rust-source-scroll/)（编译期所有权 FFI 对照 FFM 运行期 `Arena`）
-  - [Python 源码长卷](https://zyaochen.github.io/python-source-scroll/)（CPython C API 引用计数与 PEP 703 并发约束）
-  - [Erlang 源码长卷](https://zyaochen.github.io/erlang-source-scroll/)（BEAM Port / NIF / Dirty NIF 调度隔离）
-  - [SRE-Runtime](https://zyaochen.github.io/sre-runtime/) 与 [SRE-System](https://zyaochen.github.io/sre-system/)（容器 cgroup OOMKilled 与 `membarrier` 排障）
 
 ---
 

@@ -423,10 +423,6 @@ Finalizer - priority:8 - state:RUNNABLE
   - [JVM-15｜内存布局、Safepoint 与垃圾回收｜G1 GC 内核：Region、RSet、并发标记、巨型对象与 Mixed GC 调优](./15-g1-gc-regions-rset-mixed-evacuation.md)：承接本篇卡表与 SATB 底座，拆解 G1 三阶记忆集、双卡表精炼与巨型对象急切回收。
   - [JVM-16｜内存布局、Safepoint 与垃圾回收｜分代 ZGC：染色指针、读/写屏障自愈与亚毫秒停顿边界](./16-generational-zgc-colored-pointers.md) 与 [JVM-17｜内存布局、Safepoint 与垃圾回收｜Shenandoah 并发整理、Parallel GC 吞吐极限与生产 GC 选型矩阵](./17-shenandoah-parallel-gc-selection.md)：对照染色指针读屏障与 Load Reference Barrier 路线。
   - [JVM-18｜堆外内存、I/O 与跨语言边界｜DirectByteBuffer、Cleaner 回收、NIO Selector/epoll 与堆外泄漏治理](./18-direct-memory-nio-epoll-io.md)：沿着本篇 `PhantomReference` 与 `Cleaner` 链路展开堆外内存回收实战。
-- **兄弟书在线阅读**：
-  - [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/)：对照 Go 1.26.1 混合写屏障消除栈重扫的并行演进。
-  - [Python 源码长卷](https://zyaochen.github.io/python-source-scroll/)：对照 CPython 引用计数加分代循环回收器与 HotSpot 追踪式 GC 的分叉。
-  - [SRE-Runtime](https://zyaochen.github.io/sre-runtime/) 与 [SRE-System](https://zyaochen.github.io/sre-system/)：深入 MESI 缓存一致性、`perf c2c` 伪共享诊断与运行时尾延迟治理。
 
 ---
 

@@ -4,7 +4,7 @@
 >
 > 🎯 **这篇文档解决什么问题**：基于 OpenJDK 27（`jdk-27.0.1.1-ga`）一手源码与复算模型，拆解 Dynamic Attach 握手、容器命名空间穿越、`DCmdFactory` 与 45 项 JVMTI 能力矩阵；推演分段并行堆转储、`Thread.dump_to_file` 虚拟线程树、`interp_only_mode` 优化退化与 `async-profiler` 采样拼接；量化停顿、磁盘双倍峰值、百万虚拟线程耗时与采样成本，复盘三起公开事故与大堆排障算例，收束于 12 条 Runbook 核验清单。
 >
-> 使用方式：全文沿结构、时序、成本、演进四维展开，所有源码路径、默认 Flag 与算例均核对 OpenJDK 27 源码与复算脚本；作为全书收官篇，文末附全书相邻篇与兄弟书阅读路径；文中公开资料核对于 2026 年 12 月。
+> 使用方式：全文沿结构、时序、成本、演进四维展开，所有源码路径、默认 Flag 与算例均核对 OpenJDK 27 源码与复算脚本；作为全书收官篇，文末附全书相邻篇阅读路径；文中公开资料核对于 2026 年 12 月。
 
 ## 导读 · 先给结论
 
@@ -339,7 +339,7 @@ Serviceability 链路平时静默，一旦存在缺陷就会在应急取证瞬�
 
 ## 延伸阅读
 
-本文为《Java 源码长卷》全书收官篇。全书从 8 字节紧凑对象头与类加载出发，贯通模板解释器、分层 JIT、JMM、无 Pinning 虚拟线程、Safepoint/Handshake、G1/分代 ZGC/Shenandoah、堆外 I/O 与 FFM，最终落脚于低扰动观测与线上排障。建议对照阅读以下篇章与兄弟书：
+本文为《Java 源码长卷》全书收官篇。全书从 8 字节紧凑对象头与类加载出发，贯通模板解释器、分层 JIT、JMM、无 Pinning 虚拟线程、Safepoint/Handshake、G1/分代 ZGC/Shenandoah、堆外 I/O 与 FFM，最终落脚于低扰动观测与线上排障。建议对照阅读以下相邻篇章：
 
 - **本书相邻篇**：
   - [JVM-20｜观测、剖析与生产排障｜JFR 零开销事件引擎、协作式采样与 CPU-Time Profiling](./20-jfr-cooperative-cpu-sampling.md)：深入 JEP 518 协作采样与 JEP 509 Linux CPU 定时器的 HotSpot 实现。
@@ -347,12 +347,6 @@ Serviceability 链路平时静默，一旦存在缺陷就会在应急取证瞬�
   - [JVM-13｜内存布局、Safepoint 与垃圾回收｜TLAB 指针碰撞、TTSP 停顿根因与线程局部 Handshake](./13-tlab-allocation-safepoint-handshake.md)：理解安全点偏差与局部握手的底层原语。
   - [JVM-12｜内存模型、锁与虚拟线程｜Virtual Threads、Continuation 冻结/解冻与 synchronized 无 Pinning 演进](./12-virtual-threads-continuations-pinning.md)：理解未挂载虚拟线程 `stackChunkOop` 与 `ThreadContainers` 树。
   - [JVM-06｜解释执行与分层 JIT｜分层编译五级状态机、MethodData 剖析与 CodeCache 治理](./06-tiered-compilation-c1-profiling.md)：对应 `Compiler.CodeHeap_Analytics` 与 `evol_method` 依赖机制。
-- **跨语言兄弟书与 SRE 专著**：
-  - [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/)：对照 Go 运行时 `pprof`、Execution Tracer 与栈采样设计。
-  - [Rust 源码长卷](https://zyaochen.github.io/rust-source-scroll/)：对照原生编译语言在 DWARF 栈展开与 `perf_events` 剖析上的边界。
-  - [Python 源码长卷](https://zyaochen.github.io/python-source-scroll/)：对照 CPython 3.15 解释器帧观测与原生扩展剖析架构。
-  - [Erlang 源码长卷](https://zyaochen.github.io/erlang-source-scroll/)：对照 BEAM 软实时虚拟机轻量进程追踪与热观测体系。
-  - [SRE-Runtime](https://zyaochen.github.io/sre-runtime/) 与 [SRE-System](https://zyaochen.github.io/sre-system/)：从跨语言进程治理与 Linux 内核 `perf_events`/命名空间视角统合生产排障方法论。
 
 ---
 

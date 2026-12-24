@@ -22,15 +22,6 @@ HotSpot JVM 走过近三十年，之所以仍能在云原生微服务、大数�
 
 全书规模：22 篇正文 + 1 篇总览索引、199 张手绘 SVG（每篇 9 张 + 本篇总览 1 张）、66 起公开事故、22 份纯标准库可复算 Python 算例脚本、651 条一手引用。全书已按篇完成独立事实核查与 75 项源码回填。
 
-与兄弟书的分工（按需跳转，不重复展开）：
-
-- [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/)：Go 1.26.1 GMP 调度器、Green Tea GC 与运行时源码长卷。
-- [Rust 源码长卷](https://zyaochen.github.io/rust-source-scroll/)：Rust 1.91.1 所有权、借用检查、async/Pin 与并发内存序源码长卷。
-- [Python 源码长卷](https://zyaochen.github.io/python-source-scroll/)：CPython 3.15.3 对象模型、PEP 659/703 无 GIL 与 mimalloc 源码长卷。
-- [Erlang 源码长卷](https://zyaochen.github.io/erlang-source-scroll/)：BEAM/ERTS 与 OTP 29.2 软实时 Actor 虚拟机源码长卷。
-- [SRE-Runtime](https://zyaochen.github.io/sre-runtime/)：多语言线上进程运行时治理。
-- [SRE-System](https://zyaochen.github.io/sre-system/)：OS 内核、CPU 缓存、虚拟内存与网络层性能排障。
-
 ## 阅读路线（三种入口）
 
 1. **想搞清对象占多大、代码怎么从字节码跑到 C2 原生汇编、为什么会预热慢或停编**：按顺序读 [JVM-01](./01-oop-klass-compact-headers.md) → [JVM-02](./02-classfile-classloader-metaspace.md) → [JVM-04](./04-aot-cache-cds-leyden.md) → [JVM-05](./05-template-interpreter-bytecode-dispatch.md) → [JVM-06](./06-tiered-compilation-c1-profiling.md) → [JVM-07](./07-c2-sea-of-nodes-escape-analysis.md) → [JVM-08](./08-deoptimization-osr-intrinsics.md)。
@@ -78,15 +69,6 @@ HotSpot JVM 走过近三十年，之所以仍能在云原生微服务、大数�
 
 - 周志明《深入理解 Java 虚拟机》、Aleksey Shipilëv《JVM Anatomy Quarks》以及 OpenJDK 官方 JEP 与 HotSpot 源码注释构成了本书的架构地图；
 - OpenJDK HotSpot 核心团队、Netty、Elastic、Trino、Apache Lucene、Kafka、Spring Boot、Quarkus、Caffeine、Datadog 与 async-profiler 社区的公开源码、JEP 与事故复盘提供了大量一手工程证据。
-
-相关兄弟书：
-
-- [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/)：Go 1.26.1 运行时、GMP 调度器、Green Tea GC 与工具链源码长卷。
-- [Rust 源码长卷](https://zyaochen.github.io/rust-source-scroll/)：Rust 1.91.1 所有权、借用检查、async/Pin 与编译器源码长卷。
-- [Python 源码长卷](https://zyaochen.github.io/python-source-scroll/)：CPython 3.15.3 对象模型、PEP 659/703 无 GIL 与 mimalloc 源码长卷。
-- [Erlang 源码长卷](https://zyaochen.github.io/erlang-source-scroll/)：BEAM/ERTS 与 OTP 29.2 软实时 Actor 虚拟机源码长卷。
-- [SRE-Runtime](https://zyaochen.github.io/sre-runtime/)：多语言线上运行时治理与排障清单。
-- [SRE-System](https://zyaochen.github.io/sre-system/)：操作系统、CPU 缓存、虚拟内存与网络层性能排障。
 
 ---
 
