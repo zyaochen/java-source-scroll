@@ -39,7 +39,7 @@ HotSpot 默认懒启动监听线程以节省常驻资源：仅当传入 `-XX:+St
 
 `AttachListenerThread` 继承自 `JavaThread`，入口 `thread_entry()` 首先将 OS 优先级设为 `NearMaxPriority`（确保高负载下仍可抢占时间片），随后以原子三态 `AttachListenerState`（`AL_NOT_INITIALIZED` → `AL_INITIALIZING` → `AL_INITIALIZED`）守护初始化[[1]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/services/attachListener.hpp)。就绪后线程进入单线程串行 `for (;;)` 循环，经 `AttachListener::dequeue()` 取出 `AttachOperation`，按静态分派表 `funcs[]` 路由 11 条内建操作：`jcmd`、`threaddump`、`dumpheap`、`inspectheap`、`load`、`properties`、`agentProperties`、`datadump`、`setflag`、`printflag` 与 `getversion`[[2]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/services/attachListener.cpp)。因消费队列单线程串行，一旦长耗时操作（如同步写堆转储或阻塞的 `Agent_OnAttach`）占住线程，后续 `jcmd` 只能在 `listen(listener, 5)` 队列里排队等待超时。
 
-JDK 6 沿用的 Attach API v1 设有硬长度天花板：`name_length_max = 16`、`arg_count_max = 3`、`arg_length_max = 1024`，单帧缓冲固定 3,092 B，超长参数直接报错或截断。JDK 24 引入 Attach API v2：客户端先发 `getversion` 探测版本（旧 VM 报不识别则退回 v1，或用 `-Djdk.attach.compat=true` 强退），协商成功后按 `<ver>\0<size>\0<cmd> [opt]\0(<arg>\0)*` 变长帧发送，单次请求上限扩至 256 KiB（262,144 B，较 v1 扩容 84.78 倍）。
+JDK 6 沿用的 Attach API v1 设有硬长度上限：`name_length_max = 16`、`arg_count_max = 3`、`arg_length_max = 1024`，单帧缓冲固定 3,092 B，超长参数直接报错或截断。JDK 24 引入 Attach API v2：客户端先发 `getversion` 探测版本（旧 VM 报不识别则退回 v1，或用 `-Djdk.attach.compat=true` 强退），协商成功后按 `<ver>\0<size>\0<cmd> [opt]\0(<arg>\0)*` 变长帧发送，单次请求上限扩至 256 KiB（262,144 B，较 v1 扩容 84.78 倍）。
 
 ```cpp
 // src/hotspot/share/services/attachListener.cpp (OpenJDK 27)

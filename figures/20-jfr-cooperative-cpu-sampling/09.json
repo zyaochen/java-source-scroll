@@ -27,7 +27,7 @@
       "tone": "amber",
       "cells": [
         "预热服务 jcmd 动态开 JFR，数千至数万 nmethod 瞬间清空致数分钟延迟抖动",
-        "未提前设重定义能力则不记 evol_method 依赖，JFR 内部 JVMTI 重转换引爆全量清码",
+        "未提前设重定义能力则不记 evol_method 依赖，JFR 内部 JVMTI 重转换触发全量清码",
         "JDK 23+ 默认始终记录 evol_method（40 MB 代码仅增约 400 KB 即 0.98%）",
         "JDK 17/21 启动即常驻 JFR（或显式评估 retransform），避免高峰动态首次开启"
       ]

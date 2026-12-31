@@ -4,6 +4,8 @@
 
 正文在 [`book/`](book/README.md)，从总览 JVM-00 读起。在线阅读：<https://zyaochen.github.io/java-source-scroll/>；本地预览：`pip install -r docs-site/requirements.txt && mkdocs serve`。
 
+所属系列：[语言源码长卷与 nginx](https://zyaochen.github.io/lang.html)（跨书检索与运行时对比实验台）。
+
 ## 这本书在做什么
 
 HotSpot JVM 走过近三十年，真正在持续进化的不是语法糖，而是它如何在兼容海量字节码生态的前提下，把 8 字节紧凑对象头（Lilliput）、Elastic Metaspace、AOT Cache（Leyden）、C1/C2 分层编译、LockStack 与 ObjectMonitorTable、无 Pinning 虚拟线程、Thread-Local Handshakes、G1 双卡表、分代 ZGC/Shenandoah、FFM API 与 JFR 协作式 CPU 采样一层层落地到 C++ 与核心类库源码里。
@@ -12,7 +14,7 @@ HotSpot JVM 走过近三十年，真正在持续进化的不是语法糖，而�
 
 - **22 篇正文 + 1 篇总览**，六阶段：对象、类与字节码容器 → 解释执行与分层 JIT → 内存模型、锁与虚拟线程 → 内存布局、Safepoint 与垃圾回收 → 堆外内存、I/O 与跨语言边界 → 观测、剖析与生产排障
 - **199 张手绘 SVG**（每篇 9 张 + 总览 1 张，统一由 [sketch-figure](https://github.com/zyaochen/skills) 引擎在 spec 上确定性生成，禁止 `<foreignObject>` 与外链字体）
-- **66 起公开事故**（全部来自 OpenJDK PR/Issue、CVE/GHSA 与 Netty、Elastic、Trino、Apache Lucene、Quarkus、Spring Boot、Caffeine、Datadog 等团队公开复盘）与 22 份纯标准库可复算 Python 算例脚本
+- **66 起公开事故**（全部来自 OpenJDK PR/Issue、CVE/GHSA 与 Netty、Elastic、Trino、Apache Lucene、Quarkus、Spring Boot、Caffeine、Datadog 等团队公开复盘）与 **6 条单命令探针**（[`probes/`](probes/README.md)：用本机 `java`/`javap`/`jcmd` 直接观察对象头参数、字节码、分层编译、GC 日志、虚拟线程与 NMT）
 - **651 条一手引用**，全部来自 openjdk.org/jeps、openjdk/jdk27u 源码、docs.oracle.com 与公开工程复盘
 
 它不教「Java 语法入门」。它聚焦在：HotSpot 怎么排对象内存、怎么分层编译与逆优化、怎么同步与回收、为什么在特定边界下会 OOM 或长尾停顿、以及跨版本 JEP 演进替换了什么。
@@ -33,6 +35,7 @@ HotSpot JVM 走过近三十年，真正在持续进化的不是语法糖，而�
 | `book/NN-slug.md` | 第 NN 篇正文，文件名编号与标题里的 `JVM-NN` 一致 |
 | `book/assets/NN-slug/fig-KK.svg` | 配图 SVG（已生成可直接浏览） |
 | `figures/NN-slug/KK.json` | 配图 spec：判断句标题、结构要素、数字与来源 |
+| `probes/` | 单命令编译器/运行时探针，说明见 [`probes/README.md`](probes/README.md) |
 | `book.json` | 篇号前缀、阶段名与门禁阈值 |
 | `tools/check_book.py` | 全书门禁：标题格式、引用一一对应、配图标题对账、Runbook 清单、篇幅与禁用词 |
 | `tools/build_figures.py` | 从 spec 生成 SVG；`--check` 校验已提交的 SVG 是否与 spec 一致 |
@@ -49,7 +52,7 @@ python3 tools/build_figures.py --check    # 配图 spec ↔ SVG 一致性
 
 ## 限制
 
-- 所有事实只用公开来源。「公开事故」标【公开事故】并附复盘或通告链接；按机制构造的算例标【示意】，参数可由对应算例脚本复算。
+- 所有事实只用公开来源。「公开事故」标【公开事故】并附复盘或通告链接；按机制构造的算例标【示意】，参数与算式在正文给出；`probes/` 仅作机制层面的可复现观察，不替代真实线上负载压测。
 - 算例与布局模型锚定 64 位 LP64 与 OpenJDK 27（`jdk-27.0.1.1-ga`）源码，不替代真实线上负载的基准压测。
 - 内部结构体字段、实验参数与前沿特性随 JDK 迭代会持续变化。如发现过期或疏漏，欢迎提 Issue。
 

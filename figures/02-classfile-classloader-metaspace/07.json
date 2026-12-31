@@ -32,7 +32,7 @@
     {
       "era": "上限 4 GiB CCS",
       "title": "shift=10 (1024 B 对齐)",
-      "problem": "2^(22+10) 恰好触达 4 GiB 编码天花板",
+      "problem": "2^(22+10) 恰好触达 4 GiB 编码上限",
       "breakthrough": "最大 4,194,303 类（2^22 - 1 全满）",
       "new_pain": "超限直接抛 Compressed class space OOM",
       "tone": "green"

@@ -216,7 +216,7 @@ abstract static class Sync extends AbstractQueuedLongSynchronizer {
 
 ![公平锁以吞吐折损换取有序而乐观读以零写突破读瓶颈](assets/11-aqs-reentrantlock-forkjoinpool/fig-04.svg)
 
-但 `ReentrantReadWriteLock` 有一道跨核物理天花板：每次 `readLock().lock()` 与 `unlock()` 都要对同一个 `volatile long state` 执行 CAS 写操作。8 核乃至 64 核并发执行 40 ns 极短内存读时，`state` 所在 64 B 缓存行在各核 L1 间经历剧烈 MESI Read-For-Ownership（RFO）乒乓失效，读线程互相拖慢。这正是 `StampedLock` 乐观读着力解决的瓶颈。
+但 `ReentrantReadWriteLock` 有一道跨核物理瓶颈：每次 `readLock().lock()` 与 `unlock()` 都要对同一个 `volatile long state` 执行 CAS 写操作。8 核乃至 64 核并发执行 40 ns 极短内存读时，`state` 所在 64 B 缓存行在各核 L1 间经历剧烈 MESI Read-For-Ownership（RFO）乒乓失效，读线程互相拖慢。这正是 `StampedLock` 乐观读着力解决的瓶颈。
 
 ---
 

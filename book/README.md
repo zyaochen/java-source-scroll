@@ -10,7 +10,7 @@
 
 HotSpot JVM 走过近三十年，之所以仍能在云原生微服务、大数据引擎与低延迟交易系统里扛住主力负载，靠的不是一成不变的老架构，而是它每隔几个 LTS/Feature 版本就把底层基建彻底换血一次：用 Elastic Metaspace 替换 PermGen、用 LockStack 与 ObjectMonitorTable 淘汰偏向锁、用 Continuation 与 JEP 491 让虚拟线程脱离载体钉死、用 JEP 534 将对象头压到 8 字节、用 Project Leyden AOT Cache 削平冷启动、用 JEP 522 双卡表提速 G1 并让分代 ZGC 与分代 Shenandoah 全面成熟。全书按「机制 → 源码 → 演进」三步串起一条完整源码长卷：
 
-- **机制**：每个抽象在 JVM 规范、HotSpot 运行时与核心类库的精确语义、不变量和失效边界，配最小反例与可复算的字节/时延/吞吐算例。
+- **机制**：每个抽象在 JVM 规范、HotSpot 运行时与核心类库的精确语义、不变量和失效边界，配最小反例与可直接手算核对的字节/时延/吞吐算例。
 - **源码**：直接锚定 **OpenJDK 27** 一手源码（仓库 `openjdk/jdk27u`，tag `jdk-27.0.1.1-ga`，commit `03d8fb0da1`，2026-10-27 发布）的 `src/hotspot/share/{oops,classfile,cds,interpreter,compiler,c1,opto,code,runtime,gc,memory,nmt,jfr,prims,services}/`、`src/hotspot/{os/linux,cpu/x86,cpu/aarch64}/` 与 `src/java.base/share/classes/` 真实文件路径、结构体字段和默认 Flag。
 - **演进**：从 JDK 8 → 11 → 17 → 21 → 25 → 27 的 JEP 替换史，结合 66 起公开工程事故与 OpenJDK PR/Issue/CVE 复盘标出真实边界。
 
@@ -20,7 +20,7 @@ HotSpot JVM 走过近三十年，之所以仍能在云原生微服务、大数�
 - Aleksey Shipilëv《JVM Anatomy Quarks》（一线 HotSpot 工程师的对象头、屏障、安全点与锁微基准实证）
 - OpenJDK JEP 索引与 HotSpot 源码注释（<https://openjdk.org/jeps/0>）
 
-全书规模：22 篇正文 + 1 篇总览索引、199 张手绘 SVG（每篇 9 张 + 本篇总览 1 张）、66 起公开事故、22 份纯标准库可复算 Python 算例脚本、651 条一手引用。全书已按篇完成独立事实核查与 75 项源码回填。
+全书规模：22 篇正文 + 1 篇总览索引、199 张手绘 SVG（每篇 9 张 + 本篇总览 1 张）、66 起公开事故、651 条一手引用，另在仓库 `probes/` 提供 6 条单命令机制探针。全书已按篇完成独立事实核查与 75 项源码回填。
 
 ## 阅读路线（三种入口）
 
@@ -43,7 +43,7 @@ HotSpot JVM 走过近三十年，之所以仍能在云原生微服务、大数�
 
 - **结构**：对象、元数据与运行时在 C++ 层怎么排布——8 字节紧凑对象头与 `markWord` 位域、Metachunk 伙伴块、`MethodData` 槽、`LockStack` 与 `ObjectMonitorTable`、`StackChunk`、G1 Region/RSet、ZGC 低 16 位染色指针与 NMT 红黑树。
 - **时序**：一次类初始化、一次 C1→C2 升级与逆优化、一次锁膨胀与异步通缩、一次虚拟线程 `freeze`/`thaw`、一次 Handshake 或并发 GC 周期的状态迁移。
-- **成本**：开销从哪儿来——CompressedOops 32 GiB 拐点、内联/标量替换失效、缓存行伪共享、写/读屏障吞吐代价、跨 JNI/FFM 边界损耗，全部配可复算算例。
+- **成本**：开销从哪儿来——CompressedOops 32 GiB 拐点、内联/标量替换失效、缓存行伪共享、写/读屏障吞吐代价、跨 JNI/FFM 边界损耗，参数与算式在正文给出。
 - **演进**：哪个 JDK 版本与 JEP 改的、为什么改、新方案引入了什么新边界，配演进图与公开事故复盘。
 
 ![HotSpot JVM 六代跃迁：从 PermGen 与偏向锁走到 Lilliput 与 Leyden](assets/00-index/fig-01.svg)

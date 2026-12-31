@@ -48,8 +48,8 @@
 <text x="236.0" y="270.0" font-size="12.2" fill="#2B2D42">2.25 GiB 堆外满载瞬间首次加载</text>
 <text x="236.0" y="288.0" font-size="12.2" fill="#2B2D42">HttpClientCodec</text>
 <path d="M 482.1 254.5 C 482.5 276.8, 481.4 299.2, 482.2 321.1" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
-<text x="492.0" y="270.0" font-size="12.2" fill="#2B2D42">2 B 分配失败拖垮 22.5 小时建连，打</text>
-<text x="492.0" y="288.0" font-size="12.2" fill="#2B2D42">爆 258 万条日志</text>
+<text x="492.0" y="270.0" font-size="12.2" fill="#2B2D42">2 B 分配失败拖垮 22.5 小时建连，产</text>
+<text x="492.0" y="288.0" font-size="12.2" fill="#2B2D42">出 258 万条日志</text>
 <path d="M 738.2 255.3 C 737.2 276.8, 738.5 299.2, 738.0 321.3" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
 <text x="748.0" y="270.0" font-size="12.2" fill="#2B2D42">HttpObjectEncoder 静态块分配直接</text>
 <text x="748.0" y="288.0" font-size="12.2" fill="#2B2D42">内存失败置错</text>
