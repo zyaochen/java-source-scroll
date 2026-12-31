@@ -1,8 +1,8 @@
 {
   "title": "Java 源码长卷",
-  "repo": "zyaochen/java-source-scroll",
+  "repo": "java-source-scroll",
   "github_user": "zyaochen",
-  "author": "chenziyao",
+  "author": "zyaochen",
   "description": "按「机制 → 源码 → 演进」三步讲清 HotSpot JVM 与 OpenJDK 27（jdk-27.0.1.1-ga）的手绘读本",
   "prefix": "JVM",
   "stages": [

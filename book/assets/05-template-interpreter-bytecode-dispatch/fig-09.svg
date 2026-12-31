@@ -57,7 +57,7 @@
 <text x="610.0" y="766.0" text-anchor="middle" font-family="'HanziPen SC', 'Kaiti SC', 'STKaiti', 'LXGW WenKai', 'Comic Sans MS', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="13.5" font-weight="700" fill="#991B1B">反模式：热路径反复 new</text>
 <text x="610.0" y="785.0" text-anchor="middle" font-family="'HanziPen SC', 'Kaiti SC', 'STKaiti', 'LXGW WenKai', 'Comic Sans MS', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="13.5" font-weight="700" fill="#991B1B">ObjectMapper 或拆分 3+ 细粒度集</text>
 <text x="610.0" y="804.0" text-anchor="middle" font-family="'HanziPen SC', 'Kaiti SC', 'STKaiti', 'LXGW WenKai', 'Comic Sans MS', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="13.5" font-weight="700" fill="#991B1B">合子类</text>
-<text x="610.0" y="823.0" text-anchor="middle" font-size="11.8" fill="#2B2D42">前者 1200 类/分可在 11.4 小时打爆 1 GiB</text>
+<text x="610.0" y="823.0" text-anchor="middle" font-size="11.8" fill="#2B2D42">前者 1200 类/分可在 11.4 小时耗尽 1 GiB</text>
 <text x="610.0" y="840.0" text-anchor="middle" font-size="11.8" fill="#2B2D42">压缩类空间，后者永久击穿双态内联</text>
 <rect x="492.7" y="212.8" width="107.8" height="20.5" rx="6" fill="#FCFBF7" stroke="#B45309" stroke-width="1.1" opacity="0.96"/>
 <text x="546.5" y="227.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, BlinkMacSystemFont, sans-serif" font-size="11.5" fill="#B45309">是（解释滞留）</text>

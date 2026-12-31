@@ -48,7 +48,7 @@ OpenJDK 27 在 `memTag.hpp` 通过 `MEMORY_TAG_DO` 定义了 28 个 `MemTag`（J
 | `mtGC` / `mtGCCardSet` | `GC` / `GCCardSet` | G1 卡表、RSet、标记位图、ZPage 元数据 | 大堆跨区引用密集致 RSet 超堆 10% |
 | `mtCompiler` / `mtChunk` | `Compiler` / `Arena Chunk` | C2 理想图编译 Arena 暂存块 | 超大方法单次编译耗数百 MiB |
 | `mtInternal` / `mtOther` | `Internal` / `Other` | VM 内部缓冲与部分 JDK 库原生分配 | `Unsafe` 分配或内部缓冲滞留 |
-| `mtSymbol` / `mtTracing` | `Symbol` / `Tracing` | `SymbolTable`/`StringTable` 与 JFR 缓冲 | 字符串驻留暴涨或 JFR 采样栈泄漏 |
+| `mtSymbol` / `mtTracing` | `Symbol` / `Tracing` | `SymbolTable`/`StringTable` 与 JFR 缓冲 | 字符串驻留激增或 JFR 采样栈泄漏 |
 | `mtNMT` | `Native Memory Tracking` | NMT 自身哈希表、块头与 `VMATree` 节点 | `detail` 模式调用点极多时升至数十 MiB |
 
 NMT 对 C-Heap（`os::malloc` / `os::realloc` / `os::free`）采用「带内块头 + 尾部金丝雀」设计。`mallocHeader.hpp` 以 `STATIC_ASSERT(sizeof(MallocHeader) == (sizeof(uint64_t) * 2))` 将头部锁死为 16 B，保证用户载荷起始地址在 64 位平台满足 16 B 自然对齐[[2]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/nmt/mallocHeader.hpp)：
@@ -175,7 +175,7 @@ $$x = \left\lfloor 2^{\,\frac{-125 + \sqrt{16129 + 2448 \log_{10}(y)}}{2}} \righ
 
 高配物理宿主机混部小规格 Java Pod 时，glibc 依宿主机逻辑核数放宽 Arena 上限会放大盲区：
 
-| 宿主机逻辑核数 | 默认 Arena 上限（`8 × 核数`） | 理论 VSZ 天花板（64 MiB/区） | 48 活跃区均留 16 MiB RSS | 48 活跃区均留 24 MiB RSS |
+| 宿主机逻辑核数 | 默认 Arena 上限（`8 × 核数`） | 理论 VSZ 上限（64 MiB/区） | 48 活跃区均留 16 MiB RSS | 48 活跃区均留 24 MiB RSS |
 |---|---|---|---|---|
 | 8 核 | 64 | 4.0 GiB | 768 MiB | 1,152 MiB |
 | 16 核 | 128 | 8.0 GiB | 768 MiB | 1,152 MiB |
@@ -273,7 +273,7 @@ v  ~StubRoutines::arraycopy / ~Blob    -> VM 动态生成桩（Intrinsic 向量�
 ### 5.1 【公开事故】Presto 集群 `zlib` 触发 glibc Arena 碎片致反复 OOM，`jemalloc` 零泄漏验证与 `MALLOC_ARENA_MAX=2` 止血
 
 - **来源与时间**：Presto 开源社区（`prestodb/presto#8993`，2017 年 9 月）[[28]](https://github.com/prestodb/presto/issues/8993)。
-- **现象与排查**：4 并发 `insert into A select * from B` 读写 gzip 压缩 RCFile 表时，节点因 JDK `zlib` 原生内存暴涨反复 OOM。团队先修完多处 gzip 流未关闭缺陷（`#8455`/`#8529`/`#8531`/`#8879`）后 OOM 仍未消失。将同集群部分节点切换至 `jemalloc` 并开剖析后，测得活体对象泄漏为 0 且内存平稳无爬升，唯有默认 glibc 节点持续膨胀直至 OOM。
+- **现象与排查**：4 并发 `insert into A select * from B` 读写 gzip 压缩 RCFile 表时，节点因 JDK `zlib` 原生内存激增反复 OOM。团队先修完多处 gzip 流未关闭缺陷（`#8455`/`#8529`/`#8531`/`#8879`）后 OOM 仍未消失。将同集群部分节点切换至 `jemalloc` 并开剖析后，测得活体对象泄漏为 0 且内存平稳无爬升，唯有默认 glibc 节点持续膨胀直至 OOM。
 - **根因与处置**：多线程并发申请释放 `zlib` 原生缓冲直接冲击 glibc `ptmalloc2`，按 `8 × 核数` 创建大量 64 MiB Arena，空闲碎片页无法及时归还 OS。压测对比不同 `MALLOC_ARENA_MAX` 与 `jemalloc` 后，设 `MALLOC_ARENA_MAX=2`（或 `4`）彻底根除 OOM，内存节省甚至优于 `jemalloc`（需权衡极高并发原生分配锁争用）。
 
 ### 5.2 【公开事故】Bottlerocket 1.39.1 内核 6.12 停用 `CONFIG_CPUSETS_V1` 致 OpenJDK 21 忽略 2 GiB 限额估出 15.47 GiB 堆引发 OOMKilled

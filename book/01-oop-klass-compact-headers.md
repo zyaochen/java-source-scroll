@@ -294,7 +294,7 @@ if (UseObjectMonitorTable || !mark.has_monitor()) {
 三条源码事实需牢记：
 - **默认 `-XX:hashCode=5` 消除全局争用**：`globals.hpp:764` 默认采用线程局部 Marsaglia XorShift（4 个私有 32 位状态字），彻底规避了 `hashCode=0`（全局 `os::random()`）的缓存行乒乓，也应清理遗留脚本中会令哈希表退化为单链的 `hashCode=2`（恒返回 1）[[13]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/runtime/globals.hpp)[[15]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/runtime/synchronizer.cpp)。
 - **31 位值域碰撞概率远高于直觉**：有效空间 $`N = 2^{31} - 1 = 2,147,483,647`$。经 `calc/01.py` 按生日悖论复算：1,000 个对象碰撞率 0.0233%；10,000 个对象达 2.3012%；仅 **54,562** 个对象即触达 50% 碰撞阈值；100,000 个对象碰撞率高达 90.2537%。单个固定消息类对 40 或 100 个排除类型比对的单次启动碰撞概率分别为 $`1.863 \times 10^{-8}`$ 与 $`4.657 \times 10^{-8}`$，在高频 CI 或大规模集群中必然兑现[[28]](https://github.com/apache/incubator-seata/issues/8331)。
-- **`UseObjectMonitorTable=true` 令哈希写入永不触发锁膨胀**：无论对象无锁（`0b01`）、轻量锁（`0b00`）还是重量锁（`0b10`），`FastHashCode()` 都走 10 行 CAS 短路原地写入，彻底告别旧版顺着 `ObjectMonitor*` 读写 displaced header 并防范异步通缩的复杂竞态[[15]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/runtime/synchronizer.cpp)。
+- **`UseObjectMonitorTable=true` 令哈希写入永不触发锁膨胀**：无论对象无锁（`0b01`）、轻量锁（`0b00`）还是重量锁（`0b10`），`FastHashCode()` 都走 10 行 CAS 短路原地写入，不再依赖旧版顺着 `ObjectMonitor*` 读写 displaced header 并防范异步通缩的复杂竞态[[15]](https://github.com/openjdk/jdk27u/blob/jdk-27.0.1.1-ga/src/hotspot/share/runtime/synchronizer.cpp)。
 
 ### 3.3 `ObjectMonitorTable` 迁移：如何彻底保护 `klass:22` 不被锁膨胀覆写
 

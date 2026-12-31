@@ -193,7 +193,7 @@ C2 在 `CardTableBarrierSetC2::post_barrier()` 中再做两层裁剪：其一，
 
 ## 第 3 章 · 成本：写屏障开销、卡表伪共享、SATB 缓冲与软引用 LRU 模型
 
-GC 底座直接塑造服务的吞吐天花板与尾延迟曲线。以下全部数据由纯标准库脚本 `calc/14.py` 确定性复算。
+GC 底座直接塑造服务的吞吐上限与尾延迟曲线。以下全部数据由纯标准库脚本 `calc/14.py` 确定性复算。
 
 ### 3.1 SATB、Incremental Update 与读屏障的三路权衡
 

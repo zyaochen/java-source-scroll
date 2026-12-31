@@ -54,7 +54,7 @@
 <path d="M 470.1 235.5 C 470.5 257.8, 469.4 280.2, 470.2 302.1" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
 <text x="480.0" y="251.0" font-size="12.2" fill="#2B2D42">未提前设重定义能力则不记</text>
 <text x="480.0" y="269.0" font-size="12.2" fill="#2B2D42">evol_method 依赖，JFR 内部</text>
-<text x="480.0" y="287.0" font-size="12.2" fill="#2B2D42">JVMTI 重转换引爆全量清码</text>
+<text x="480.0" y="287.0" font-size="12.2" fill="#2B2D42">JVMTI 重转换触发全量清码</text>
 <path d="M 710.2 236.3 C 709.2 257.8, 710.5 280.2, 710.0 302.3" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
 <text x="720.0" y="251.0" font-size="12.2" fill="#2B2D42">JDK 23+ 默认始终记录</text>
 <text x="720.0" y="269.0" font-size="12.2" fill="#2B2D42">evol_method（40 MB 代码仅增约</text>

@@ -185,7 +185,7 @@ void ThawBase::patch_return(intptr_t* sp, bool is_last) {
 | `freeze_slow` + `thaw_slow` | 1,200 | 12.00% | 3.75 倍 | 解释帧、老年代屏障、`LockStack` 搬运、抢占或开 `PreserveFramePointer` |
 | OS 平台线程 `futex` 切换 | 4,500 | 45.00% | 1.00 倍 | 内核调度器上下文切换与 TLB/缓存失效 |
 
-### 2.3 GC 堆上栈扫描、并发相对化与 G1 半 Region 天花板
+### 2.3 GC 堆上栈扫描、并发相对化与 G1 半 Region 阈值
 
 未挂载虚拟线程的 `StackChunk` 是普通堆对象而非 GC Root，无强引用可达的「遗忘」虚拟线程可直接被 GC 静默回收。并发 GC 与大栈深度下需注意两项硬边界：
 
@@ -312,7 +312,7 @@ else
 
 ## 第 4 章 · 成本与治理：利特尔法则、内存膨胀与 `ScopedValue`（JEP 506）
 
-虚拟线程不增加单核 CPU 算力，而是重塑高并发在途容量天花板与内存斜率。生产治理需守住三条定量边界：载体饥饿断崖、`ThreadLocal` 与 `ScopedValue` 内存分叉，以及绝不池化虚拟线程的舱壁纪律。
+虚拟线程不增加单核 CPU 算力，而是重塑高并发在途容量上限与内存斜率。生产治理需守住三条定量边界：载体饥饿断崖、`ThreadLocal` 与 `ScopedValue` 内存分叉，以及绝不池化虚拟线程的舱壁纪律。
 
 ### 4.1 利特尔法则与载体饥饿的百倍断崖
 
